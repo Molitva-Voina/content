@@ -1,0 +1,17 @@
+model WorkflowEvent {
+  id          BigInt            @id @default(autoincrement()) @db.BigInt
+  entityType  ManagedEntityType @map("entity_type")
+  entityId    BigInt            @map("entity_id") @db.BigInt
+  action      WorkflowAction
+  fromStatus  ContentStatus?    @map("from_status")
+  toStatus    ContentStatus?    @map("to_status")
+  actorUserId BigInt            @map("actor_user_id") @db.BigInt
+  comment     String?           @db.Text
+  metadata    Json              @default("{}") @db.JsonB
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([entityType, entityId, createdAt(sort: Desc)], map: "idx_content_workflow_events_entity")
+  @@index([actorUserId, createdAt(sort: Desc)], map: "idx_content_workflow_events_actor")
+  @@map("workflow_events")
+  @@schema("content")
+}

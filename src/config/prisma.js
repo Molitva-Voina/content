@@ -1,0 +1,17 @@
+require("./load-env");
+
+const { PrismaClient } = require("@prisma/client");
+
+const globalForPrisma = globalThis;
+
+const prisma =
+  globalForPrisma.__contentPrismaClient ??
+  new PrismaClient({
+    log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
+  });
+
+if (process.env.NODE_ENV !== "production") {
+  globalForPrisma.__contentPrismaClient = prisma;
+}
+
+module.exports = { prisma };

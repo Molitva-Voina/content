@@ -1,0 +1,26 @@
+model ContactRequest {
+  id                BigInt               @id @default(autoincrement()) @db.BigInt
+  userId            BigInt?              @map("user_id") @db.BigInt
+  status            ContactRequestStatus @default(NEW)
+  name              String               @db.VarChar(192)
+  topic             String?              @db.VarChar(200)
+  email             String               @db.VarChar(320)
+  phone             String?              @db.VarChar(50)
+  whatsapp          String?              @db.VarChar(50)
+  telegram          String?              @db.VarChar(100)
+  message           String               @db.Text
+  source            String               @default("web") @db.VarChar(32)
+  assignedToUserId  BigInt?              @map("assigned_to_user_id") @db.BigInt
+  assignedAt        DateTime?            @map("assigned_at") @db.Timestamptz(6)
+  processedByUserId BigInt?              @map("processed_by_user_id") @db.BigInt
+  processedAt       DateTime?            @map("processed_at") @db.Timestamptz(6)
+  resolutionNote    String?              @map("resolution_note") @db.Text
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  events ContactRequestEvent[]
+
+  @@index([status, createdAt(sort: Desc)], map: "idx_content_contact_requests_queue")
+  @@map("contact_requests")
+  @@schema("content")
+}

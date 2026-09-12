@@ -1,0 +1,41 @@
+{
+  "name": "content",
+  "version": "2.0.0",
+  "description": "Molitva content service",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js",
+    "format": "node scripts/run-prettier.js --write",
+    "format:check": "node scripts/run-prettier.js --check",
+    "lint": "eslint . && node scripts/check-js.js",
+    "test": "node scripts/run-tests.js",
+    "test:integration": "node scripts/run-integration-tests.js",
+    "verify": "pnpm format:check && pnpm lint && pnpm prisma:validate && pnpm test && pnpm test:integration",
+    "prisma:format": "prisma format",
+    "prisma:validate": "prisma validate",
+    "prisma:generate": "prisma generate",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:migrate:status": "prisma migrate status",
+    "db:studio": "prisma studio"
+  },
+  "private": true,
+  "dependencies": {
+    "@prisma/client": "6.19.3",
+    "amqplib": "0.10.9",
+    "cors": "^2.8.6",
+    "express": "5.2.1",
+    "pino": "10.3.1",
+    "pino-http": "11.0.0"
+  },
+  "devDependencies": {
+    "eslint": "9.35.0",
+    "prettier": "3.6.2",
+    "prisma": "6.19.3"
+  },
+  "engines": {
+    "node": "22.14.0"
+  },
+  "packageManager": "pnpm@10.15.1"
+}

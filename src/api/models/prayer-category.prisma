@@ -1,0 +1,22 @@
+model PrayerCategory {
+  id                BigInt        @id @default(autoincrement()) @db.BigInt
+  name              String        @db.VarChar(150)
+  slug              String        @unique(map: "uq_content_prayer_categories_slug") @db.VarChar(160)
+  description       String?       @db.Text
+  sortOrder         Int           @default(0) @map("sort_order")
+  status            ContentStatus @default(DRAFT)
+  createdByUserId   BigInt        @map("created_by_user_id") @db.BigInt
+  updatedByUserId   BigInt?       @map("updated_by_user_id") @db.BigInt
+  publishedByUserId BigInt?       @map("published_by_user_id") @db.BigInt
+  archivedByUserId  BigInt?       @map("archived_by_user_id") @db.BigInt
+  publishedAt       DateTime?     @map("published_at") @db.Timestamptz(6)
+  archivedAt        DateTime?     @map("archived_at") @db.Timestamptz(6)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  prayerTexts PrayerText[]
+
+  @@index([status, updatedAt(sort: Desc)], map: "idx_content_prayer_categories_admin")
+  @@map("prayer_categories")
+  @@schema("content")
+}

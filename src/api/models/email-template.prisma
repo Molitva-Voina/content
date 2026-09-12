@@ -1,0 +1,21 @@
+model EmailTemplate {
+  id               BigInt   @id @default(autoincrement()) @db.BigInt
+  code             String   @db.VarChar(80)
+  locale           String   @default("ru") @db.VarChar(16)
+  version          Int      @default(1)
+  name             String   @db.VarChar(150)
+  subject          String   @db.VarChar(300)
+  bodyHtml         String   @map("body_html") @db.Text
+  bodyText         String?  @map("body_text") @db.Text
+  allowedVariables Json     @default("[]") @map("allowed_variables") @db.JsonB
+  variableSchema   Json     @default("{}") @map("variable_schema") @db.JsonB
+  isActive         Boolean  @default(true) @map("is_active")
+  createdByUserId  BigInt   @map("created_by_user_id") @db.BigInt
+  updatedByUserId  BigInt?  @map("updated_by_user_id") @db.BigInt
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([code, locale], map: "uq_content_email_templates_code_locale")
+  @@map("email_templates")
+  @@schema("content")
+}

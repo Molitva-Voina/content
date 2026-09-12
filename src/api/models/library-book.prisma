@@ -1,0 +1,23 @@
+model LibraryBook {
+  id                BigInt        @id @default(autoincrement()) @db.BigInt
+  name              String        @db.VarChar(250)
+  description       String?       @db.Text
+  coverAssetId      BigInt?       @map("cover_asset_id") @db.BigInt
+  documentAssetId   BigInt?       @map("document_asset_id") @db.BigInt
+  status            ContentStatus @default(DRAFT)
+  createdByUserId   BigInt        @map("created_by_user_id") @db.BigInt
+  updatedByUserId   BigInt?       @map("updated_by_user_id") @db.BigInt
+  publishedByUserId BigInt?       @map("published_by_user_id") @db.BigInt
+  archivedByUserId  BigInt?       @map("archived_by_user_id") @db.BigInt
+  publishedAt       DateTime?     @map("published_at") @db.Timestamptz(6)
+  archivedAt        DateTime?     @map("archived_at") @db.Timestamptz(6)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  cover    Asset? @relation("LibraryBookCover", fields: [coverAssetId], references: [id], onDelete: Restrict, map: "fk_content_library_books_cover")
+  document Asset? @relation("LibraryBookDocument", fields: [documentAssetId], references: [id], onDelete: Restrict, map: "fk_content_library_books_document")
+
+  @@index([status, updatedAt(sort: Desc)], map: "idx_content_library_books_admin")
+  @@map("library_books")
+  @@schema("content")
+}

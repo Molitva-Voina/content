@@ -1,0 +1,15 @@
+model PageType {
+  id              BigInt   @id @default(autoincrement()) @db.BigInt
+  code            String   @unique(map: "page_types_code_key") @db.VarChar(50)
+  name            String   @db.VarChar(100)
+  isActive        Boolean  @default(true) @map("is_active")
+  createdByUserId BigInt   @map("created_by_user_id") @db.BigInt
+  updatedByUserId BigInt?  @map("updated_by_user_id") @db.BigInt
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  pages Page[]
+
+  @@map("page_types")
+  @@schema("content")
+}

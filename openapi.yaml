@@ -1,0 +1,723 @@
+openapi: 3.1.0
+info:
+  title: Molitva Mira Content Service
+  version: 2.0.0
+  description: >-
+    REST API публичного контента, CMS, обращений, файлов и редакционного workflow.
+    Анонимным клиентам разрешено только чтение; невалидный Authorization возвращает 401.
+servers:
+  - url: http://localhost:3002
+tags:
+  - { name: System }
+  - { name: Prayer catalog }
+  - { name: Library }
+  - { name: CMS and SEO }
+  - { name: Legal }
+  - { name: Contacts }
+  - { name: Admin }
+  - { name: Internal }
+x-public-operation: &public
+  security: []
+  responses:
+    "200": { $ref: "#/components/responses/Success" }
+    "400": { $ref: "#/components/responses/Error" }
+    "401": { $ref: "#/components/responses/Error" }
+    "404": { $ref: "#/components/responses/Error" }
+x-admin-operation: &admin
+  security: [{ bearerAuth: [] }]
+  responses:
+    "200": { $ref: "#/components/responses/Success" }
+    "400": { $ref: "#/components/responses/Error" }
+    "401": { $ref: "#/components/responses/Error" }
+    "403": { $ref: "#/components/responses/Error" }
+    "409": { $ref: "#/components/responses/Error" }
+    "422": { $ref: "#/components/responses/Error" }
+x-internal-operation: &internal
+  security: [{ serviceAuth: [] }]
+  responses:
+    "200": { $ref: "#/components/responses/Success" }
+    "400": { $ref: "#/components/responses/Error" }
+    "401": { $ref: "#/components/responses/Error" }
+    "404": { $ref: "#/components/responses/Error" }
+    "422": { $ref: "#/components/responses/Error" }
+x-metrics-operation: &metrics
+  security: [{ metricsAuth: [] }]
+  responses:
+    "200": { description: Prometheus text exposition }
+    "401": { $ref: "#/components/responses/Error" }
+x-write-body: &writeBody
+  required: true
+  content:
+    application/json:
+      schema: { type: object, additionalProperties: true }
+paths:
+  /health:
+    get: { <<: *public, tags: [System], summary: Liveness процесса }
+  /ready:
+    get:
+      {
+        <<: *public,
+        tags: [System],
+        summary: Readiness PostgreSQL,
+        MinIO и ClamAV,
+      }
+  /openapi.yaml:
+    get: { <<: *public, tags: [System], summary: Спецификация OpenAPI 3.1 }
+  /sitemap.xml:
+    get: { <<: *public, tags: [CMS and SEO], summary: Sitemap доверенного Host }
+  /robots.txt:
+    get: { <<: *public, tags: [CMS and SEO], summary: Robots доверенного Host }
+  /api/v1/meta:
+    get: { <<: *public, tags: [System], summary: Версия API и capabilities }
+  /api/v1/prayer-categories:
+    get:
+      {
+        <<: *public,
+        tags: [Prayer catalog],
+        summary: Опубликованные категории молитв,
+      }
+  /api/v1/prayer-categories/{slug}:
+    parameters: [{ $ref: "#/components/parameters/Slug" }]
+    get:
+      {
+        <<: *public,
+        tags: [Prayer catalog],
+        summary: Опубликованная категория по slug,
+      }
+  /api/v1/prayer-categories/{slug}/prayers:
+    parameters: [{ $ref: "#/components/parameters/Slug" }]
+    get:
+      {
+        <<: *public,
+        tags: [Prayer catalog],
+        summary: Молитвы опубликованной категории,
+      }
+  /api/v1/prayers/search:
+    get:
+      {
+        <<: *public,
+        tags: [Prayer catalog],
+        summary: Поиск опубликованных молитв,
+      }
+  /api/v1/prayers/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      { <<: *public, tags: [Prayer catalog], summary: Опубликованная молитва }
+  /api/v1/library/books:
+    get: { <<: *public, tags: [Library], summary: Опубликованные книги }
+  /api/v1/library/books/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get: { <<: *public, tags: [Library], summary: Опубликованная книга }
+  /api/v1/library/books/{id}/cover:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      {
+        <<: *public,
+        tags: [Library],
+        summary: Redirect на signed URL обложки,
+        responses:
+          {
+            "302": { description: Redirect },
+            "404": { $ref: "#/components/responses/Error" },
+          },
+      }
+  /api/v1/library/books/{id}/document:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get: { <<: *public, tags: [Library], summary: Signed URL документа }
+  /api/v1/pages/resolve:
+    get:
+      {
+        <<: *public,
+        tags: [CMS and SEO],
+        summary: Опубликованная страница по domain и slug,
+      }
+  /api/v1/seo/sitemap.xml:
+    get: { <<: *public, tags: [CMS and SEO], summary: XML sitemap по domain }
+  /api/v1/seo/robots.txt:
+    get: { <<: *public, tags: [CMS and SEO], summary: robots.txt по domain }
+  /api/v1/legal-documents/{code}:
+    parameters: [{ $ref: "#/components/parameters/Code" }]
+    get:
+      { <<: *public, tags: [Legal], summary: Действующая опубликованная версия }
+  /api/v1/legal-documents/{code}/versions:
+    parameters: [{ $ref: "#/components/parameters/Code" }]
+    get: { <<: *public, tags: [Legal], summary: История опубликованных версий }
+  /api/v1/legal-documents/{code}/versions/{version}:
+    parameters:
+      [
+        { $ref: "#/components/parameters/Code" },
+        { name: version, in: path, required: true, schema: { type: string } },
+      ]
+    get:
+      { <<: *public, tags: [Legal], summary: Конкретная опубликованная версия }
+  /api/v1/contact-channels:
+    get: { <<: *public, tags: [Contacts], summary: Активные публичные каналы }
+  /api/v1/contact-requests:
+    post:
+      {
+        <<: *public,
+        security: [{ bearerAuth: [] }],
+        tags: [Contacts],
+        summary: Создать обращение от ACTIVE пользователя,
+        parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }],
+        requestBody: *writeBody,
+        responses:
+          {
+            "202": { $ref: "#/components/responses/Success" },
+            "400": { $ref: "#/components/responses/Error" },
+            "401": { $ref: "#/components/responses/Error" },
+            "403": { $ref: "#/components/responses/Error" },
+            "422": { $ref: "#/components/responses/Error" },
+            "429": { $ref: "#/components/responses/Error" },
+          },
+      }
+  /api/v1/me/contact-requests:
+    get: { <<: *admin, tags: [Contacts], summary: Собственные обращения }
+  /api/v1/me/contact-requests/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      { <<: *admin, tags: [Contacts], summary: Статус собственного обращения }
+  /api/v1/admin/prayer-categories:
+    get:
+      { <<: *admin, tags: [Admin], summary: Административный список категорий }
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Создать категорию-черновик,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/prayer-categories/reorder:
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Переупорядочить категории,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/prayer-categories/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get: { <<: *admin, tags: [Admin], summary: Карточка категории }
+    patch:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Изменить категорию с expectedUpdatedAt,
+        requestBody: *writeBody,
+      }
+    delete:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Удалить черновик категории,
+        responses:
+          {
+            "204": { description: Deleted },
+            "409": { $ref: "#/components/responses/Error" },
+          },
+      }
+  /api/v1/admin/prayer-categories/{id}/workflow:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Workflow категории,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/prayers:
+    get: { <<: *admin, tags: [Admin], summary: Административный список молитв }
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Создать молитву-черновик,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/prayers/reorder:
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Переупорядочить молитвы,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/prayers/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get: { <<: *admin, tags: [Admin], summary: Карточка молитвы }
+    patch:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Изменить молитву с expectedUpdatedAt,
+        requestBody: *writeBody,
+      }
+    delete:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Удалить черновик молитвы,
+        responses: { "204": { description: Deleted } },
+      }
+  /api/v1/admin/prayers/{id}/workflow:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Workflow молитвы,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/library/books:
+    get: { <<: *admin, tags: [Admin], summary: Административный список книг }
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Создать книгу-черновик,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/library/books/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get: { <<: *admin, tags: [Admin], summary: Книга и metadata assets }
+    patch:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Изменить книгу с expectedUpdatedAt,
+        requestBody: *writeBody,
+      }
+    delete:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Удалить черновик книги,
+        responses: { "204": { description: Deleted } },
+      }
+  /api/v1/admin/library/books/{id}/workflow:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Workflow книги,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/assets/upload-sessions:
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Создать presigned upload session,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/assets/upload-sessions/{uploadId}/complete:
+    parameters:
+      [
+        {
+          name: uploadId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        },
+        { $ref: "#/components/parameters/IdempotencyKey" },
+      ]
+    post:
+      { <<: *admin, tags: [Admin], summary: Проверить объект и создать Asset }
+  /api/v1/admin/assets/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get: { <<: *admin, tags: [Admin], summary: Metadata asset }
+    delete: { <<: *admin, tags: [Admin], summary: Мягко удалить asset }
+  /api/v1/admin/page-types:
+    get: { <<: *admin, tags: [Admin], summary: Список типов страниц }
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Создать тип страницы,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/page-types/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Изменить тип страницы,
+        requestBody: *writeBody,
+      }
+    delete:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Удалить неиспользуемый тип,
+        responses: { "204": { description: Deleted } },
+      }
+  /api/v1/admin/seo-domains:
+    get: { <<: *admin, tags: [Admin], summary: Список SEO-доменов }
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Создать SEO-домен,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/seo-domains/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get: { <<: *admin, tags: [Admin], summary: SEO-домен и статистика }
+    patch:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Изменить SEO-домен,
+        requestBody: *writeBody,
+      }
+    delete:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Каскадно удалить подтверждённый домен,
+        requestBody: *writeBody,
+        responses: { "204": { description: Deleted } },
+      }
+  /api/v1/admin/pages:
+    get: { <<: *admin, tags: [Admin], summary: Административный список страниц }
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Создать страницу-черновик,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/pages/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get: { <<: *admin, tags: [Admin], summary: Карточка страницы }
+    patch:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Изменить страницу с expectedUpdatedAt,
+        requestBody: *writeBody,
+      }
+    delete:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Удалить черновик страницы,
+        responses: { "204": { description: Deleted } },
+      }
+  /api/v1/admin/pages/{id}/preview:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get: { <<: *admin, tags: [Admin], summary: Preview страницы любого статуса }
+  /api/v1/admin/pages/{id}/workflow:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Workflow страницы,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/legal-documents:
+    get:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Административный список legal documents,
+      }
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Создать версию-черновик,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/legal-documents/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get: { <<: *admin, tags: [Admin], summary: Карточка legal document }
+    patch:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Изменить legal document,
+        requestBody: *writeBody,
+      }
+    delete:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Удалить черновик legal document,
+        responses: { "204": { description: Deleted } },
+      }
+  /api/v1/admin/legal-documents/{id}/workflow:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Workflow legal document,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/contact-channels:
+    get: { <<: *admin, tags: [Admin], summary: Все контактные каналы }
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Создать контактный канал,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/contact-channels/reorder:
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Переупорядочить контактные каналы,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/contact-channels/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Изменить контактный канал,
+        requestBody: *writeBody,
+      }
+    delete:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Удалить контактный канал,
+        responses: { "204": { description: Deleted } },
+      }
+  /api/v1/admin/contact-requests:
+    get: { <<: *admin, tags: [Admin], summary: Очередь обращений }
+  /api/v1/admin/contact-requests/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get: { <<: *admin, tags: [Admin], summary: Полная карточка обращения }
+  /api/v1/admin/contact-requests/{id}/assign:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Назначить оператора,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/contact-requests/{id}/unassign:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Снять назначение,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/contact-requests/{id}/status:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Изменить статус обращения,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/contact-requests/{id}/events:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get: { <<: *admin, tags: [Admin], summary: Append-only история обращения }
+  /api/v1/admin/email-templates:
+    get: { <<: *admin, tags: [Admin], summary: Список email-шаблонов }
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Создать email-шаблон,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/email-templates/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get: { <<: *admin, tags: [Admin], summary: Email-шаблон }
+    patch:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Изменить email-шаблон,
+        requestBody: *writeBody,
+      }
+    delete:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Удалить email-шаблон,
+        responses: { "204": { description: Deleted } },
+      }
+  /api/v1/admin/email-templates/{id}/preview:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Безопасно отрендерить preview,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/email-templates/{id}/test-send:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Отправить тест на allowlisted адрес,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/workflow-events:
+    get: { <<: *admin, tags: [Admin], summary: Журнал workflow-аудита }
+  /api/v1/admin/workflow-events/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get: { <<: *admin, tags: [Admin], summary: Событие workflow-аудита }
+  /api/v1/internal/email-templates/{code}:
+    parameters: [{ $ref: "#/components/parameters/Code" }]
+    get:
+      {
+        <<: *internal,
+        tags: [Internal],
+        summary: Активный шаблон для доверенного сервиса,
+      }
+  /api/v1/internal/email-templates/{code}/render:
+    parameters: [{ $ref: "#/components/parameters/Code" }]
+    post:
+      {
+        <<: *internal,
+        tags: [Internal],
+        summary: Безопасный render для доверенного сервиса,
+        requestBody: *writeBody,
+      }
+  /api/v1/internal/notification-templates/{code}/render:
+    parameters: [{ $ref: "#/components/parameters/Code" }]
+    post:
+      {
+        <<: *internal,
+        tags: [Internal],
+        summary: Версионированный render для Notifications,
+        requestBody: { $ref: "#/components/requestBodies/TemplateRender" },
+      }
+  /internal/v1/notification-templates/{code}/render:
+    parameters: [{ $ref: "#/components/parameters/Code" }]
+    post:
+      {
+        <<: *internal,
+        tags: [Internal],
+        summary: Канонический render для Notifications,
+        requestBody: { $ref: "#/components/requestBodies/TemplateRender" },
+      }
+  /internal/metrics:
+    get:
+      { <<: *metrics, tags: [Internal], summary: Prometheus-метрики процесса }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    serviceAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: ServiceJWT
+      description: >-
+        Production service JWT with iss=molitva-services, aud=content-internal and an allowlisted sub.
+        Development may use X-Service-Token as a documented local fallback.
+    metricsAuth:
+      {
+        type: http,
+        scheme: bearer,
+        bearerFormat: MonitoringToken,
+        description: Dedicated static monitoring bearer configured by METRICS_BEARER_TOKEN.,
+      }
+  parameters:
+    Id:
+      {
+        name: id,
+        in: path,
+        required: true,
+        schema: { type: string, pattern: "^[1-9][0-9]*$" },
+      }
+  requestBodies:
+    TemplateRender:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [locale, variables]
+            properties:
+              locale: { type: string, pattern: "^[a-z]{2}(-[A-Z]{2})?$" }
+              expectedVersion: { type: integer, minimum: 1 }
+              variables:
+                type: object
+                maxProperties: 100
+                additionalProperties: { type: [string, number, boolean] }
+    Slug: { name: slug, in: path, required: true, schema: { type: string } }
+    Code: { name: code, in: path, required: true, schema: { type: string } }
+    IdempotencyKey:
+      {
+        name: Idempotency-Key,
+        in: header,
+        required: true,
+        schema: { type: string, maxLength: 200 },
+      }
+  schemas:
+    SuccessEnvelope:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: {}
+        meta:
+          type: object
+          additionalProperties: false
+          required: [requestId]
+          properties:
+            requestId: { type: string }
+            page: { type: integer, minimum: 1 }
+            limit: { type: integer, minimum: 1, maximum: 100 }
+            total: { type: integer, minimum: 0 }
+            totalPages: { type: integer, minimum: 0 }
+            idempotentReplay: { type: boolean }
+    ErrorEnvelope:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, details, requestId]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: { type: array, items: {} }
+            requestId: { type: string }
+  responses:
+    Success:
+      description: Единый успешный JSON envelope
+      headers:
+        ETag:
+          {
+            description: Стабильный hash representation без requestId для публичных GET,
+            schema: { type: string },
+          }
+        Cache-Control:
+          {
+            description: Public revalidation либо private no-store согласно endpoint,
+            schema: { type: string },
+          }
+      content:
+        {
+          application/json:
+            { schema: { $ref: "#/components/schemas/SuccessEnvelope" } },
+        }
+    Error:
+      description: Стабильная ошибка API
+      content:
+        {
+          application/json:
+            { schema: { $ref: "#/components/schemas/ErrorEnvelope" } },
+        }

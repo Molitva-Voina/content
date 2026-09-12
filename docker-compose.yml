@@ -1,0 +1,236 @@
+name: molitva-content
+
+x-service-defaults: &service-defaults
+  restart: unless-stopped
+  labels:
+    logging.molitva.enabled: "true"
+  logging:
+    driver: json-file
+    options:
+      max-size: "${DOCKER_LOG_MAX_SIZE:-10m}"
+      max-file: "${DOCKER_LOG_MAX_FILE:-5}"
+  networks:
+    - molitva
+
+services:
+  content-db:
+    <<: *service-defaults
+    image: postgres:17.5-alpine
+    labels:
+      logging.molitva.enabled: "true"
+      logging.molitva.project: molitva-content
+      logging.molitva.service: content-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-molitva}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${CONTENT_POSTGRES_HOST_PORT:-5436}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  content-minio:
+    <<: *service-defaults
+    image: minio/minio:RELEASE.2024-08-29T01-40-52Z
+    labels:
+      logging.molitva.enabled: "true"
+      logging.molitva.project: molitva-content
+      logging.molitva.service: content-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio-admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change-me-now}
+      MINIO_API_CORS_ALLOW_ORIGIN: ${STORAGE_CORS_ORIGINS:-http://localhost:3000}
+    ports:
+      - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  content-minio-init:
+    <<: *service-defaults
+    image: minio/mc:RELEASE.2024-08-26T10-49-58Z
+    labels:
+      logging.molitva.enabled: "true"
+      logging.molitva.project: molitva-content
+      logging.molitva.service: content-minio-init
+    depends_on:
+      content-minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio-admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change-me-now}
+      S3_BUCKET: ${CONTENT_S3_BUCKET:-content}
+      S3_ACCESS_KEY: ${CONTENT_S3_ACCESS_KEY:-content-service}
+      S3_SECRET_KEY: ${CONTENT_S3_SECRET_KEY:-change-me}
+      LOG_DISCOVERY_GRACE_SECONDS: ${LOG_DISCOVERY_GRACE_SECONDS:-10}
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        log_event() {
+          printf \
+            '{"level":"%s","project":"molitva-content","service":"content-minio-init","event":"%s"}\n' \
+            "$${1}" "$${2}"
+        }
+        on_exit() {
+          exit_code="$${?}"
+          trap - EXIT
+          if [ "$${exit_code}" -ne 0 ]; then
+            log_event error minio_init_failed
+          fi
+          exit "$${exit_code}"
+        }
+        trap on_exit EXIT
+        case "$${LOG_DISCOVERY_GRACE_SECONDS}" in
+          ''|*[!0-9]*) echo "LOG_DISCOVERY_GRACE_SECONDS must be a non-negative integer" >&2; exit 1 ;;
+        esac
+        log_event info minio_init_started
+        mc alias set local http://content-minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"
+        mc mb --ignore-existing "local/$${S3_BUCKET}"
+        mc anonymous set none "local/$${S3_BUCKET}"
+        mc stat "local/$${S3_BUCKET}"
+        if lifecycle_rules="$$(mc ilm rule ls "local/$${S3_BUCKET}" --json 2>/dev/null)"; then
+          :
+        else
+          lifecycle_rules=''
+        fi
+        case "$${lifecycle_rules}" in
+          *'content/tmp/'*) ;;
+          *) mc ilm rule add --expire-days 1 --prefix content/tmp/ "local/$${S3_BUCKET}" ;;
+        esac
+        case "$${lifecycle_rules}" in
+          *'content/quarantine/'*) ;;
+          *) mc ilm rule add --expire-days 1 --prefix content/quarantine/ "local/$${S3_BUCKET}" ;;
+        esac
+        lifecycle_rules="$$(mc ilm rule ls "local/$${S3_BUCKET}" --json)"
+        case "$${lifecycle_rules}" in
+          *'content/tmp/'*'content/quarantine/'*|*'content/quarantine/'*'content/tmp/'*) ;;
+          *) echo "lifecycle policy verification failed" >&2; exit 1 ;;
+        esac
+        log_event info bucket_ready
+        users="$$(mc admin user list local --json)"
+        case "$${users}" in
+          *"\"accessKey\":\"$${S3_ACCESS_KEY}\""*) mc admin user enable local "$${S3_ACCESS_KEY}" ;;
+          *) mc admin user add local "$${S3_ACCESS_KEY}" "$${S3_SECRET_KEY}" ;;
+        esac
+        log_event info user_ready
+        user_info="$$(mc admin user info local "$${S3_ACCESS_KEY}" --json)"
+        case "$${user_info}" in
+          *'"policyName":"readwrite"'*) ;;
+          *)
+            mc admin policy attach local readwrite --user "$${S3_ACCESS_KEY}"
+            user_info="$$(mc admin user info local "$${S3_ACCESS_KEY}" --json)"
+            case "$${user_info}" in
+              *'"policyName":"readwrite"'*) ;;
+              *) echo "readwrite policy verification failed" >&2; exit 1 ;;
+            esac
+            ;;
+        esac
+        log_event info policy_ready
+        log_event info minio_init_completed
+        sleep "$${LOG_DISCOVERY_GRACE_SECONDS}"
+    restart: "no"
+
+  content-clamav:
+    <<: *service-defaults
+    image: clamav/clamav:1.3.1
+    labels:
+      logging.molitva.enabled: "true"
+      logging.molitva.project: molitva-content
+      logging.molitva.service: content-clamav
+    volumes:
+      - clamav_data:/var/lib/clamav
+    healthcheck:
+      test: ["CMD-SHELL", "echo PING | nc 127.0.0.1 3310 | grep PONG"]
+      interval: 15s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  content:
+    <<: *service-defaults
+    build: .
+    labels:
+      logging.molitva.enabled: "true"
+      logging.molitva.project: molitva-content
+      logging.molitva.service: content
+    env_file:
+      - path: ${SERVICE_ENV_FILE:-.env}
+        required: false
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      API_PORT: 3002
+      DATABASE_URL:
+        "postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}\
+        @content-db:5432/${POSTGRES_DB:-molitva}"
+      CONTENT_S3_INTERNAL_ENDPOINT: http://content-minio:9000
+      # Browser-facing URL; set it to the external S3/MinIO hostname in production.
+      CONTENT_S3_PUBLIC_ENDPOINT: ${CONTENT_S3_PUBLIC_ENDPOINT:-http://localhost:9000}
+      CONTENT_S3_ACCESS_KEY: ${CONTENT_S3_ACCESS_KEY:-content-service}
+      CONTENT_S3_SECRET_KEY: ${CONTENT_S3_SECRET_KEY:-change-me}
+      CLAMAV_HOST: content-clamav
+      JWT_ISSUER: ${JWT_ISSUER:-identity}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-molitva-api}
+      IDENTITY_BASE_URL: http://identity:3000
+      IDENTITY_ACCESS_JWKS_URL: http://identity:3000/.well-known/jwks.json
+      CONTENT_SERVICE_PRIVATE_KEY: "${CONTENT_SERVICE_PRIVATE_KEY:-}"
+      CONTENT_SERVICE_KEY_ID: "${CONTENT_SERVICE_KEY_ID:-}"
+      CONTENT_SERVICE_SUBJECT: ${CONTENT_SERVICE_SUBJECT:-content}
+      SERVICE_JWT_ISSUER: ${SERVICE_JWT_ISSUER:-molitva-services}
+      IDENTITY_SERVICE_AUDIENCE: ${IDENTITY_SERVICE_AUDIENCE:-identity-internal}
+      SERVICE_JWT_TTL_SECONDS: ${SERVICE_JWT_TTL_SECONDS:-120}
+      SERVICE_JWT_MAX_TTL_SECONDS: ${SERVICE_JWT_MAX_TTL_SECONDS:-300}
+      IDENTITY_SERVICE_TOKEN: "${IDENTITY_SERVICE_TOKEN:-}"
+      INTERNAL_SERVICE_TOKEN: "${CONTENT_SERVICE_TOKEN:-}"
+      INTERNAL_SERVICE_SUBJECTS: ${INTERNAL_SERVICE_SUBJECTS:-prayer,notifications}
+      PRAYER_SERVICE_JWKS_URL: ${PRAYER_SERVICE_JWKS_URL:-http://prayer:3003/.well-known/service-jwks.json}
+      NOTIFICATIONS_SERVICE_JWKS_URL: ${NOTIFICATIONS_SERVICE_JWKS_URL:-http://notifications:3005/.well-known/service-jwks.json}
+      NOTIFICATION_BASE_URL: ${NOTIFICATION_BASE_URL:-}
+      NOTIFICATIONS_SERVICE_AUDIENCE: ${NOTIFICATIONS_SERVICE_AUDIENCE:-notifications-internal}
+      RABBITMQ_URL: ${RABBITMQ_URL:-}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-molitva.events}
+      METRICS_BEARER_TOKEN: "${METRICS_BEARER_TOKEN:-}"
+      PUBLIC_READ_RATE_LIMIT_BACKEND: ${PUBLIC_READ_RATE_LIMIT_BACKEND:-memory}
+    ports:
+      - "127.0.0.1:${CONTENT_HOST_PORT:-3002}:3002"
+    depends_on:
+      content-db:
+        condition: service_healthy
+      content-minio-init:
+        condition: service_completed_successfully
+      content-clamav:
+        condition: service_healthy
+    command: ["sh", "-c", "pnpm db:migrate:deploy && pnpm start"]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3002/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  postgres_data:
+  minio_data:
+  clamav_data:
+
+networks:
+  molitva:
+    external: true
+    name: "${MOLITVA_NETWORK_NAME:-molitva-backend}"

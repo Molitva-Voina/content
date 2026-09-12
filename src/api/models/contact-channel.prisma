@@ -1,0 +1,17 @@
+model ContactChannel {
+  id              BigInt             @id @default(autoincrement()) @db.BigInt
+  channelType     ContactChannelType @map("channel_type")
+  label           String?            @db.VarChar(100)
+  value           String             @db.VarChar(320)
+  isPrimary       Boolean            @default(false) @map("is_primary")
+  isActive        Boolean            @default(true) @map("is_active")
+  sortOrder       Int                @default(0) @map("sort_order")
+  createdByUserId BigInt             @map("created_by_user_id") @db.BigInt
+  updatedByUserId BigInt?            @map("updated_by_user_id") @db.BigInt
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([channelType, value], map: "uq_content_contact_channels_type_value")
+  @@map("contact_channels")
+  @@schema("content")
+}

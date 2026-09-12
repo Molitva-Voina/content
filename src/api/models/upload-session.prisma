@@ -1,0 +1,36 @@
+model UploadSession {
+  id                String    @id @default(uuid()) @db.Uuid
+  kind              AssetKind
+  storageKey        String    @unique(map: "upload_sessions_storage_key_key") @map("storage_key") @db.VarChar(700)
+  originalFilename  String    @map("original_filename") @db.VarChar(255)
+  expectedMimeType  String    @map("expected_mime_type") @db.VarChar(150)
+  expectedSizeBytes BigInt    @map("expected_size_bytes") @db.BigInt
+  expectedSha256    String    @map("expected_sha256") @db.Char(64)
+  uploadedByUserId  BigInt    @map("uploaded_by_user_id") @db.BigInt
+  completedAssetId  BigInt?   @map("completed_asset_id") @db.BigInt
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt       DateTime? @map("completed_at") @db.Timestamptz(6)
+
+  completedAsset Asset? @relation(fields: [completedAssetId], references: [id], onDelete: Restrict, map: "fk_content_upload_sessions_asset")
+
+  @@index([expiresAt], map: "idx_content_upload_sessions_expiry")
+  @@map("upload_sessions")
+  @@schema("content")
+}
+
+model IdempotencyRecord {
+  id           BigInt   @id @default(autoincrement()) @db.BigInt
+  scope        String   @db.VarChar(80)
+  keyHash      String   @map("key_hash") @db.Char(64)
+  requestHash  String   @map("request_hash") @db.Char(64)
+  statusCode   Int      @map("status_code")
+  responseBody Json     @map("response_body") @db.JsonB
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([scope, keyHash], map: "uq_content_idempotency_scope_key")
+  @@index([expiresAt], map: "idx_content_idempotency_expiry")
+  @@map("idempotency_records")
+  @@schema("content")
+}

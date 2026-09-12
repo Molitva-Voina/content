@@ -1,0 +1,22 @@
+model PrayerText {
+  id                BigInt        @id @default(autoincrement()) @db.BigInt
+  categoryId        BigInt        @map("category_id") @db.BigInt
+  name              String        @db.VarChar(200)
+  body              String        @db.Text
+  sortOrder         Int           @default(0) @map("sort_order")
+  status            ContentStatus @default(DRAFT)
+  createdByUserId   BigInt        @map("created_by_user_id") @db.BigInt
+  updatedByUserId   BigInt?       @map("updated_by_user_id") @db.BigInt
+  publishedByUserId BigInt?       @map("published_by_user_id") @db.BigInt
+  archivedByUserId  BigInt?       @map("archived_by_user_id") @db.BigInt
+  publishedAt       DateTime?     @map("published_at") @db.Timestamptz(6)
+  archivedAt        DateTime?     @map("archived_at") @db.Timestamptz(6)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  category PrayerCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict, map: "fk_content_prayer_texts_category")
+
+  @@index([status, updatedAt(sort: Desc)], map: "idx_content_prayer_texts_admin")
+  @@map("prayer_texts")
+  @@schema("content")
+}

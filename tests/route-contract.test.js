@@ -1,0 +1,67 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+test("every administrative route declares permission authorization", () => {
+  const source = fs.readFileSync(
+    path.resolve(__dirname, "../src/api/routes/admin.js"),
+    "utf8",
+  );
+  const declarations = source.match(
+    /router\.(?:get|post|patch|delete)\([\s\S]*?\n\);/g,
+  );
+  assert.ok(declarations.length > 40);
+  for (const declaration of declarations) {
+    assert.match(declaration, /authorize\(["']content\./, declaration);
+  }
+});
+
+test("every implemented API route exists in OpenAPI", () => {
+  const specification = fs.readFileSync(
+    path.resolve(__dirname, "../openapi.yaml"),
+    "utf8",
+  );
+  const documented = new Set(
+    [...specification.matchAll(/^  (\/[^:]+):$/gm)].map((match) =>
+      match[1].replace(/\{[^}]+\}/g, ":"),
+    ),
+  );
+  const routeFiles = [
+    ["public.js", "/api/v1"],
+    ["admin.js", "/api/v1/admin"],
+    ["internal.js", "/api/v1/internal"],
+  ];
+  for (const [filename, prefix] of routeFiles) {
+    const source = fs.readFileSync(
+      path.resolve(__dirname, `../src/api/routes/${filename}`),
+      "utf8",
+    );
+    for (const match of source.matchAll(
+      /router\.(?:get|post|patch|delete)\(\s*["']([^"']+)["']/g,
+    )) {
+      const route = `${prefix}${match[1]}`.replace(/:[^/]+/g, ":");
+      assert.ok(documented.has(route), `Undocumented route: ${route}`);
+    }
+  }
+});
+
+test("v2 has no anonymous business mutation and separates service auth", () => {
+  const publicRoutes = fs.readFileSync(
+    path.resolve(__dirname, "../src/api/routes/public.js"),
+    "utf8",
+  );
+  const internalRoutes = fs.readFileSync(
+    path.resolve(__dirname, "../src/api/routes/internal.js"),
+    "utf8",
+  );
+  assert.match(
+    publicRoutes,
+    /router\.post\(\s*["']\/contact-requests["'],\s*noStore,\s*authenticate,/,
+  );
+  assert.doesNotMatch(
+    publicRoutes,
+    /router\.(?:post|put|patch|delete)\([^\n]+optionalAuthenticate/,
+  );
+  assert.match(internalRoutes, /router\.use\(noStore, internal\)/);
+});

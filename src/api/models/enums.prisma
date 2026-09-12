@@ -1,0 +1,64 @@
+enum ContentStatus {
+  DRAFT     @map("draft")
+  IN_REVIEW @map("in_review")
+  PUBLISHED @map("published")
+  REJECTED  @map("rejected")
+  ARCHIVED  @map("archived")
+
+  @@map("content_status")
+  @@schema("content")
+}
+
+enum AssetKind {
+  BOOK_COVER    @map("book_cover")
+  BOOK_DOCUMENT @map("book_document")
+
+  @@map("asset_kind")
+  @@schema("content")
+}
+
+enum ContactChannelType {
+  EMAIL    @map("email")
+  PHONE    @map("phone")
+  WHATSAPP @map("whatsapp")
+  TELEGRAM @map("telegram")
+
+  @@map("contact_channel_type")
+  @@schema("content")
+}
+
+enum ContactRequestStatus {
+  NEW         @map("new")
+  IN_PROGRESS @map("in_progress")
+  RESOLVED    @map("resolved")
+  REJECTED    @map("rejected")
+
+  @@map("contact_request_status")
+  @@schema("content")
+}
+
+enum ManagedEntityType {
+  PRAYER_CATEGORY @map("prayer_category")
+  PRAYER_TEXT     @map("prayer_text")
+  LIBRARY_BOOK    @map("library_book")
+  PAGE            @map("page")
+  LEGAL_DOCUMENT  @map("legal_document")
+  EMAIL_TEMPLATE  @map("email_template")
+
+  @@map("managed_entity_type")
+  @@schema("content")
+}
+
+enum WorkflowAction {
+  CREATED   @map("created")
+  UPDATED   @map("updated")
+  SUBMITTED @map("submitted")
+  APPROVED  @map("approved")
+  REJECTED  @map("rejected")
+  PUBLISHED @map("published")
+  ARCHIVED  @map("archived")
+  RESTORED  @map("restored")
+
+  @@map("workflow_action")
+  @@schema("content")
+}

@@ -1,0 +1,6 @@
+node_modules
+.env
+.idea
+tests
+npm-debug.log
+tz_done_v1.md

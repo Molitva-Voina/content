@@ -1,0 +1,16 @@
+model ContactRequestEvent {
+  id               BigInt                @id @default(autoincrement()) @db.BigInt
+  contactRequestId BigInt                @map("contact_request_id") @db.BigInt
+  fromStatus       ContactRequestStatus? @map("from_status")
+  toStatus         ContactRequestStatus  @map("to_status")
+  actorUserId      BigInt                @map("actor_user_id") @db.BigInt
+  note             String?               @db.Text
+  metadata         Json                  @default("{}") @db.JsonB
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  contactRequest ContactRequest @relation(fields: [contactRequestId], references: [id], onDelete: Cascade, map: "fk_content_contact_request_events_request")
+
+  @@index([contactRequestId, createdAt(sort: Desc)], map: "idx_content_contact_request_events_request")
+  @@map("contact_request_events")
+  @@schema("content")
+}

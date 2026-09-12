@@ -1,0 +1,17 @@
+model SeoDomain {
+  id              BigInt   @id @default(autoincrement()) @db.BigInt
+  domainName      String   @map("domain_name") @db.VarChar(253)
+  countryCode     String?  @map("country_code") @db.Char(2)
+  regionName      String?  @map("region_name") @db.VarChar(150)
+  cityName        String?  @map("city_name") @db.VarChar(150)
+  robotsTxtAllow  Boolean  @default(false) @map("robots_txt_allow")
+  createdByUserId BigInt   @map("created_by_user_id") @db.BigInt
+  updatedByUserId BigInt?  @map("updated_by_user_id") @db.BigInt
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  pages Page[]
+
+  @@map("seo_domains")
+  @@schema("content")
+}

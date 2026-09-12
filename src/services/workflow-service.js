@@ -1,0 +1,186 @@
+const repo = require("../repositories/content-repository");
+const { errors } = require("../errors/app-error");
+const outbox = require("./outbox-service");
+
+const resources = {
+  PRAYER_CATEGORY: { model: "prayerCategory", entityType: "PRAYER_CATEGORY" },
+  PRAYER_TEXT: { model: "prayerText", entityType: "PRAYER_TEXT" },
+  LIBRARY_BOOK: { model: "libraryBook", entityType: "LIBRARY_BOOK" },
+  PAGE: { model: "page", entityType: "PAGE" },
+  LEGAL_DOCUMENT: { model: "legalDocument", entityType: "LEGAL_DOCUMENT" },
+};
+
+const transitions = {
+  DRAFT: { submit: ["IN_REVIEW", "SUBMITTED", "content.review"] },
+  REJECTED: { restore: ["DRAFT", "RESTORED", null] },
+  IN_REVIEW: {
+    reject: ["REJECTED", "REJECTED", "content.review"],
+    publish: ["PUBLISHED", "PUBLISHED", "content.publish"],
+  },
+  PUBLISHED: { archive: ["ARCHIVED", "ARCHIVED", "content.publish"] },
+  ARCHIVED: { restore: ["DRAFT", "RESTORED", "content.publish"] },
+};
+
+function assertTransitionAllowed(status, action) {
+  const transition = transitions[status]?.[String(action).toLowerCase()];
+  if (!transition)
+    throw errors.conflict(
+      "WORKFLOW_TRANSITION_INVALID",
+      `Переход ${status} -> ${action} запрещён`,
+    );
+  return transition;
+}
+
+function writeWorkflowEvent(client, event) {
+  return repo.create("workflowEvent", { data: event }, client);
+}
+
+async function transitionEntity(entityType, entityId, action, comment, actor) {
+  const resource = resources[entityType];
+  if (!resource)
+    throw errors.badRequest("ENTITY_TYPE_INVALID", "Неизвестный тип контента");
+  return repo.transaction(async (tx) => {
+    const current = await repo.findUnique(
+      resource.model,
+      { where: { id: entityId } },
+      tx,
+    );
+    if (!current)
+      throw errors.notFound("CONTENT_NOT_FOUND", "Материал не найден");
+    const [toStatus, workflowAction, permission] = assertTransitionAllowed(
+      current.status,
+      action,
+    );
+    if (permission && !actor.permissions.has(permission))
+      throw errors.forbidden(
+        "PERMISSION_DENIED",
+        `Требуется permission: ${permission}`,
+      );
+    if (action === "reject" && !String(comment ?? "").trim())
+      throw errors.unprocessable(
+        "WORKFLOW_COMMENT_REQUIRED",
+        "Для отклонения обязателен комментарий",
+      );
+
+    if (entityType === "PRAYER_TEXT" && action === "publish") {
+      const category = await repo.findUnique(
+        "prayerCategory",
+        { where: { id: current.categoryId } },
+        tx,
+      );
+      if (category?.status !== "PUBLISHED")
+        throw errors.conflict(
+          "PRAYER_CATEGORY_NOT_PUBLISHED",
+          "Сначала опубликуйте категорию молитвы",
+        );
+    }
+    if (
+      entityType === "LEGAL_DOCUMENT" &&
+      action === "publish" &&
+      !current.effectiveAt
+    ) {
+      throw errors.unprocessable(
+        "LEGAL_EFFECTIVE_AT_REQUIRED",
+        "Для публикации требуется effectiveAt",
+      );
+    }
+
+    const now = new Date();
+    const data = { status: toStatus, updatedByUserId: actor.userId };
+    if (toStatus === "PUBLISHED")
+      Object.assign(data, {
+        publishedAt: now,
+        publishedByUserId: actor.userId,
+        archivedAt: null,
+        archivedByUserId: null,
+      });
+    if (toStatus === "ARCHIVED")
+      Object.assign(data, { archivedAt: now, archivedByUserId: actor.userId });
+    if (toStatus === "DRAFT")
+      Object.assign(data, {
+        publishedAt: null,
+        publishedByUserId: null,
+        archivedAt: null,
+        archivedByUserId: null,
+      });
+
+    if (entityType === "LEGAL_DOCUMENT" && action === "publish") {
+      const published = await repo.findMany(
+        "legalDocument",
+        {
+          where: {
+            code: current.code,
+            status: "PUBLISHED",
+            id: { not: current.id },
+          },
+        },
+        tx,
+      );
+      for (const old of published) {
+        await repo.update(
+          "legalDocument",
+          {
+            where: { id: old.id },
+            data: {
+              status: "ARCHIVED",
+              archivedAt: now,
+              archivedByUserId: actor.userId,
+              updatedByUserId: actor.userId,
+            },
+          },
+          tx,
+        );
+        await writeWorkflowEvent(tx, {
+          entityType,
+          entityId: old.id,
+          action: "ARCHIVED",
+          fromStatus: old.status,
+          toStatus: "ARCHIVED",
+          actorUserId: actor.userId,
+          comment: "Архивировано при публикации новой версии",
+          metadata: {},
+        });
+        await outbox.recordDomainEvent(tx, "content.item.unpublished.v1", {
+          itemId: old.id.toString(),
+          itemType: entityType.toLowerCase(),
+          status: "ARCHIVED",
+        });
+      }
+    }
+
+    const updated = await repo.update(
+      resource.model,
+      { where: { id: entityId }, data },
+      tx,
+    );
+    await writeWorkflowEvent(tx, {
+      entityType: resource.entityType,
+      entityId,
+      action: workflowAction,
+      fromStatus: current.status,
+      toStatus,
+      actorUserId: actor.userId,
+      comment: comment?.trim() || null,
+      metadata: {},
+    });
+    const eventAction =
+      action === "publish"
+        ? "published"
+        : action === "archive"
+          ? "unpublished"
+          : "updated";
+    await outbox.recordDomainEvent(tx, `content.item.${eventAction}.v1`, {
+      itemId: entityId.toString(),
+      itemType: resource.entityType.toLowerCase(),
+      status: toStatus,
+    });
+    return updated;
+  });
+}
+
+module.exports = {
+  transitionEntity,
+  assertTransitionAllowed,
+  writeWorkflowEvent,
+  resources,
+};
