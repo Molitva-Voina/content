@@ -46,6 +46,15 @@ test("append-only logs are protected by database triggers", () => {
   assert.match(migration, /trg_content_contact_request_events_immutable/);
 });
 
+test("readiness checks Prisma migrations in the Content schema", () => {
+  const repository = fs.readFileSync(
+    path.resolve(__dirname, "../src/repositories/content-repository.js"),
+    "utf8",
+  );
+  assert.match(repository, /FROM content\._prisma_migrations/);
+  assert.doesNotMatch(repository, /FROM public\._prisma_migrations/);
+});
+
 test("v2 database migration rejects new anonymous contact requests without deleting legacy rows", () => {
   const migration = fs.readFileSync(
     path.resolve(

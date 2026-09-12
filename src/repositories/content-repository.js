@@ -13,7 +13,7 @@ const repo = {
         COUNT(*) FILTER (
           WHERE finished_at IS NULL AND rolled_back_at IS NULL
         )::int AS failed_migrations
-      FROM public._prisma_migrations
+      FROM content._prisma_migrations
     `;
     return rows[0]?.content_ready === true && rows[0]?.failed_migrations === 0;
   },
