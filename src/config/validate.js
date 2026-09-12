@@ -98,9 +98,12 @@ function validateConfiguration() {
         missing.push(`JWKS URL for internal service ${subject}`);
     }
     if (!settings.metrics.bearerToken) missing.push("METRICS_BEARER_TOKEN");
-    if (!settings.integrations.captchaVerifyUrl)
-      missing.push("CAPTCHA_VERIFY_URL");
-    if (!settings.integrations.captchaSecret) missing.push("CAPTCHA_SECRET");
+    if (
+      Boolean(settings.integrations.captchaVerifyUrl) !==
+      Boolean(settings.integrations.captchaSecret)
+    ) {
+      missing.push("CAPTCHA_VERIFY_URL and CAPTCHA_SECRET must be set together");
+    }
     if (!settings.integrations.notificationBaseUrl)
       missing.push("NOTIFICATION_BASE_URL");
     if (settings.rateLimit.publicReadBackend !== "gateway")

@@ -42,7 +42,27 @@ Object.assign(process.env, {
 });
 
 const { validateConfiguration } = require("../src/config/validate");
+const settings = require("../src/config/settings");
 
 test("production configuration requires distributed limiting and current identity/service-auth contracts", () => {
   assert.doesNotThrow(validateConfiguration);
+});
+
+test("production may defer captcha, but rejects a partial captcha configuration", () => {
+  const originalUrl = settings.integrations.captchaVerifyUrl;
+  const originalSecret = settings.integrations.captchaSecret;
+  try {
+    settings.integrations.captchaVerifyUrl = undefined;
+    settings.integrations.captchaSecret = undefined;
+    assert.doesNotThrow(validateConfiguration);
+
+    settings.integrations.captchaVerifyUrl = "https://captcha.invalid/verify";
+    assert.throws(
+      validateConfiguration,
+      /CAPTCHA_VERIFY_URL and CAPTCHA_SECRET must be set together/,
+    );
+  } finally {
+    settings.integrations.captchaVerifyUrl = originalUrl;
+    settings.integrations.captchaSecret = originalSecret;
+  }
 });
