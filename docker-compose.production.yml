@@ -4,6 +4,7 @@ services:
     environment:
       NODE_ENV: production
       DOCKER: ${DOCKER:?DOCKER must be true or false}
+      CORS_ORIGINS: ${CORS_ORIGINS:?set CORS_ORIGINS}
       DATABASE_URL: postgresql://content:${CONTENT_POSTGRES_PASSWORD:?set CONTENT_POSTGRES_PASSWORD}@content-db:5432/content?schema=content
       IDENTITY_BASE_URL: ${IDENTITY_BASE_URL:?set IDENTITY_BASE_URL}
       IDENTITY_ACCESS_JWKS_URL: ${IDENTITY_ACCESS_JWKS_URL:?set IDENTITY_ACCESS_JWKS_URL}

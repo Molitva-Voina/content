@@ -119,17 +119,19 @@ app.get(
   "/sitemap.xml",
   ...publicRead,
   publicCache(),
-  asyncHandler(async (req, res) =>
-    res.type("application/xml").send(await cms.buildSitemap(req.hostname)),
-  ),
+  asyncHandler(async (req, res) => {
+    const sitemap = await cms.buildSitemap(req.hostname);
+    res.type("application/xml").send(sitemap);
+  }),
 );
 app.get(
   "/robots.txt",
   ...publicRead,
   publicCache(),
-  asyncHandler(async (req, res) =>
-    res.type("text/plain").send(await cms.buildRobots(req.hostname)),
-  ),
+  asyncHandler(async (req, res) => {
+    const robots = await cms.buildRobots(req.hostname);
+    res.type("text/plain").send(robots);
+  }),
 );
 app.get("/internal/metrics", noStore, metricsAuth, (_req, res) =>
   res.type("text/plain").send(renderMetrics()),
