@@ -105,3 +105,118 @@ test(
     }
   },
 );
+
+test(
+  "repository: landing revisions enforce one active draft and published immutability",
+  { skip: !enabled },
+  async () => {
+    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+    const { PrismaClient } = require("@prisma/client");
+    const prisma = new PrismaClient();
+    const marker = `landing-${Date.now()}`;
+    let pageId;
+    let publishedId;
+    try {
+      const domain = await prisma.seoDomain.create({
+        data: {
+          domainName: `${marker}.example.org`,
+          robotsTxtAllow: false,
+          createdByUserId: 1n,
+        },
+      });
+      const pageType = await prisma.pageType.create({
+        data: {
+          code: marker,
+          name: marker,
+          createdByUserId: 1n,
+        },
+      });
+      const page = await prisma.page.create({
+        data: {
+          domainId: domain.id,
+          pageTypeId: pageType.id,
+          slug: "landing",
+          name: marker,
+          title: marker,
+          status: "PUBLISHED",
+          createdByUserId: 1n,
+          publishedByUserId: 1n,
+          publishedAt: new Date(),
+        },
+      });
+      pageId = page.id;
+      const published = await prisma.pageRevision.create({
+        data: {
+          pageId: page.id,
+          revisionNumber: 1,
+          schemaVersion: 2,
+          status: "PUBLISHED",
+          document: { schemaVersion: 2, settings: {}, sections: [] },
+          seo: { title: marker, description: marker },
+          checksum: "a".repeat(64),
+          createdByUserId: 1n,
+          publishedByUserId: 1n,
+          publishedAt: new Date(),
+        },
+      });
+      publishedId = published.id;
+      await prisma.page.update({
+        where: { id: page.id },
+        data: { publishedRevisionId: published.id },
+      });
+
+      await assert.rejects(
+        prisma.pageRevision.update({
+          where: { id: published.id },
+          data: {
+            document: {
+              schemaVersion: 2,
+              settings: {},
+              sections: [{ id: "forbidden-change" }],
+            },
+          },
+        }),
+      );
+
+      await prisma.pageRevision.create({
+        data: {
+          pageId: page.id,
+          revisionNumber: 2,
+          schemaVersion: 2,
+          status: "DRAFT",
+          document: { schemaVersion: 2, settings: {}, sections: [] },
+          seo: { title: marker, description: marker },
+          checksum: "b".repeat(64),
+          createdByUserId: 1n,
+        },
+      });
+      await assert.rejects(
+        prisma.pageRevision.create({
+          data: {
+            pageId: page.id,
+            revisionNumber: 3,
+            schemaVersion: 2,
+            status: "REJECTED",
+            document: { schemaVersion: 2, settings: {}, sections: [] },
+            seo: { title: marker, description: marker },
+            checksum: "c".repeat(64),
+            createdByUserId: 1n,
+          },
+        }),
+        (error) => error.code === "P2002",
+      );
+    } finally {
+      if (publishedId)
+        await prisma.pageRevision.update({
+          where: { id: publishedId },
+          data: { status: "ARCHIVED" },
+        });
+      if (pageId) await prisma.page.delete({ where: { id: pageId } });
+      await prisma.pageType.deleteMany({ where: { code: marker } });
+      await prisma.seoDomain.deleteMany({
+        where: { domainName: `${marker}.example.org` },
+      });
+      await prisma.$disconnect();
+    }
+  },
+);

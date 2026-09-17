@@ -355,6 +355,19 @@ async function createPage(input, actor) {
 }
 
 async function updatePage(pageId, input, actor) {
+  if (input.body !== undefined) {
+    const current = await repo.findUnique("page", {
+      where: { id: pageId },
+      select: { publishedRevisionId: true, draftRevisionId: true },
+    });
+    if (!current)
+      throw errors.notFound("PAGE_NOT_FOUND", "Страница не найдена");
+    if (current.publishedRevisionId || current.draftRevisionId)
+      throw errors.conflict(
+        "PAGE_REVISION_API_REQUIRED",
+        "Контент страницы управляется через API ревизий",
+      );
+  }
   const data = pageInput(input, true);
   await validatePageRefs(data);
   return versionedUpdate(

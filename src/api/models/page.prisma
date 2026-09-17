@@ -1,27 +1,32 @@
 model Page {
-  id                BigInt        @id @default(autoincrement()) @db.BigInt
-  domainId          BigInt        @map("domain_id") @db.BigInt
-  pageTypeId        BigInt        @map("page_type_id") @db.BigInt
-  slug              String        @db.VarChar(200)
-  name              String        @db.VarChar(100)
-  title             String        @db.VarChar(200)
-  description       String?       @db.VarChar(500)
-  body              String?       @db.Text
-  seoText           String?       @map("seo_text") @db.Text
-  aboutTheSection   String?       @map("about_the_section") @db.Text
-  canonicalUrl      String?       @map("canonical_url") @db.VarChar(500)
-  status            ContentStatus @default(DRAFT)
-  createdByUserId   BigInt        @map("created_by_user_id") @db.BigInt
-  updatedByUserId   BigInt?       @map("updated_by_user_id") @db.BigInt
-  publishedByUserId BigInt?       @map("published_by_user_id") @db.BigInt
-  archivedByUserId  BigInt?       @map("archived_by_user_id") @db.BigInt
-  publishedAt       DateTime?     @map("published_at") @db.Timestamptz(6)
-  archivedAt        DateTime?     @map("archived_at") @db.Timestamptz(6)
-  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                  BigInt        @id @default(autoincrement()) @db.BigInt
+  domainId            BigInt        @map("domain_id") @db.BigInt
+  pageTypeId          BigInt        @map("page_type_id") @db.BigInt
+  slug                String        @db.VarChar(200)
+  name                String        @db.VarChar(100)
+  title               String        @db.VarChar(200)
+  description         String?       @db.VarChar(500)
+  body                String?       @db.Text
+  seoText             String?       @map("seo_text") @db.Text
+  aboutTheSection     String?       @map("about_the_section") @db.Text
+  canonicalUrl        String?       @map("canonical_url") @db.VarChar(500)
+  status              ContentStatus @default(DRAFT)
+  createdByUserId     BigInt        @map("created_by_user_id") @db.BigInt
+  updatedByUserId     BigInt?       @map("updated_by_user_id") @db.BigInt
+  publishedByUserId   BigInt?       @map("published_by_user_id") @db.BigInt
+  archivedByUserId    BigInt?       @map("archived_by_user_id") @db.BigInt
+  publishedAt         DateTime?     @map("published_at") @db.Timestamptz(6)
+  archivedAt          DateTime?     @map("archived_at") @db.Timestamptz(6)
+  publishedRevisionId BigInt?       @unique(map: "uq_content_pages_published_revision") @map("published_revision_id") @db.BigInt
+  draftRevisionId     BigInt?       @unique(map: "uq_content_pages_draft_revision") @map("draft_revision_id") @db.BigInt
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  domain   SeoDomain @relation(fields: [domainId], references: [id], onDelete: Cascade, map: "fk_content_pages_domain")
-  pageType PageType  @relation(fields: [pageTypeId], references: [id], onDelete: Restrict, map: "fk_content_pages_type")
+  domain            SeoDomain      @relation(fields: [domainId], references: [id], onDelete: Cascade, map: "fk_content_pages_domain")
+  pageType          PageType       @relation(fields: [pageTypeId], references: [id], onDelete: Restrict, map: "fk_content_pages_type")
+  revisions         PageRevision[] @relation("PageRevisions")
+  publishedRevision PageRevision?  @relation("PublishedPageRevision", fields: [publishedRevisionId], references: [id], onDelete: SetNull, map: "fk_content_pages_published_revision")
+  draftRevision     PageRevision?  @relation("DraftPageRevision", fields: [draftRevisionId], references: [id], onDelete: SetNull, map: "fk_content_pages_draft_revision")
 
   @@unique([domainId, slug], map: "uq_content_pages_domain_slug")
   @@index([status, pageTypeId, updatedAt(sort: Desc)], map: "idx_content_pages_admin")

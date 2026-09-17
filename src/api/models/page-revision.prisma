@@ -1,0 +1,57 @@
+model PageRevision {
+  id                BigInt        @id @default(autoincrement()) @db.BigInt
+  pageId            BigInt        @map("page_id") @db.BigInt
+  revisionNumber    Int           @map("revision_number")
+  schemaVersion     Int           @map("schema_version")
+  status            ContentStatus @default(DRAFT)
+  document          Json          @db.JsonB
+  seo               Json          @default("{}") @db.JsonB
+  basedOnRevisionId BigInt?       @map("based_on_revision_id") @db.BigInt
+  checksum          String        @db.Char(64)
+  version           Int           @default(1)
+  createdByUserId   BigInt        @map("created_by_user_id") @db.BigInt
+  updatedByUserId   BigInt?       @map("updated_by_user_id") @db.BigInt
+  publishedByUserId BigInt?       @map("published_by_user_id") @db.BigInt
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  publishedAt       DateTime?     @map("published_at") @db.Timestamptz(6)
+
+  page             Page                @relation("PageRevisions", fields: [pageId], references: [id], onDelete: Cascade, map: "fk_content_page_revisions_page")
+  basedOnRevision  PageRevision?       @relation("RevisionLineage", fields: [basedOnRevisionId], references: [id], onDelete: SetNull, map: "fk_content_page_revisions_based_on")
+  derivedRevisions PageRevision[]      @relation("RevisionLineage")
+  publishedForPage Page?               @relation("PublishedPageRevision")
+  draftForPage     Page?               @relation("DraftPageRevision")
+  assets           PageRevisionAsset[]
+  previewTokens    PagePreviewToken[]
+
+  @@unique([pageId, revisionNumber], map: "uq_content_page_revisions_number")
+  @@index([pageId, status, updatedAt(sort: Desc)], map: "idx_content_page_revisions_page_status")
+  @@map("page_revisions")
+  @@schema("content")
+}
+
+model PageRevisionAsset {
+  revisionId BigInt       @map("revision_id") @db.BigInt
+  assetId    BigInt       @map("asset_id") @db.BigInt
+  revision   PageRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade, map: "fk_content_page_revision_assets_revision")
+  asset      Asset        @relation(fields: [assetId], references: [id], onDelete: Restrict, map: "fk_content_page_revision_assets_asset")
+
+  @@id([revisionId, assetId])
+  @@index([assetId], map: "idx_content_page_revision_assets_asset")
+  @@map("page_revision_assets")
+  @@schema("content")
+}
+
+model PagePreviewToken {
+  id         String       @id @default(uuid()) @db.Uuid
+  revisionId BigInt       @map("revision_id") @db.BigInt
+  tokenHash  String       @unique(map: "uq_content_page_preview_tokens_hash") @map("token_hash") @db.Char(64)
+  expiresAt  DateTime     @map("expires_at") @db.Timestamptz(6)
+  usedAt     DateTime?    @map("used_at") @db.Timestamptz(6)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  revision   PageRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade, map: "fk_content_page_preview_tokens_revision")
+
+  @@index([expiresAt], map: "idx_content_page_preview_tokens_expiry")
+  @@map("page_preview_tokens")
+  @@schema("content")
+}

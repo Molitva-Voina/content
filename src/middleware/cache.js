@@ -28,7 +28,9 @@ const publicCache = () => (req, res, next) => {
     if (res.statusCode < 200 || res.statusCode >= 300) return original(body);
     const contentType = res.get("content-type") ?? "";
     const representation = stableBody(body, contentType);
-    const etag = `"${crypto.createHash("sha256").update(representation).digest("base64url")}"`;
+    const etag =
+      res.get("etag") ??
+      `"${crypto.createHash("sha256").update(representation).digest("base64url")}"`;
     res.set({
       ETag: etag,
       "Cache-Control": "public, max-age=0, must-revalidate",

@@ -5,13 +5,14 @@ const { parseQuery, pageMeta } = require("../../utils/query");
 const { id, only, string } = require("../../utils/validation");
 const { errors } = require("../../errors/app-error");
 const { authenticate } = require("../../middleware/authenticate");
-const { authorize } = require("../../middleware/authorize");
+const { authorize, authorizeAny } = require("../../middleware/authorize");
 const { noStore } = require("../../middleware/cache");
 const rateLimit = require("../../middleware/rate-limit");
 const prayers = require("../../services/prayer-catalog-service");
 const workflow = require("../../services/workflow-service");
 const library = require("../../services/library-service");
 const cms = require("../../services/cms-service");
+const landingCms = require("../../services/landing-cms-service");
 const legal = require("../../services/legal-document-service");
 const channels = require("../../services/contact-channel-service");
 const requests = require("../../services/contact-request-service");
@@ -19,6 +20,7 @@ const templates = require("../../services/email-template-service");
 const audit = require("../../services/audit-service");
 
 const router = express.Router();
+const actorContext = (req) => ({ ...req.actor, requestId: req.id });
 router.use(
   noStore,
   authenticate,
@@ -283,7 +285,7 @@ router.delete(
 );
 router.post(
   "/assets/upload-sessions",
-  authorize("content.catalog.manage"),
+  authorizeAny("content.catalog.manage", "content.cms.manage"),
   rateLimit({
     windowMs: 60000,
     max: 20,
@@ -299,7 +301,7 @@ router.post(
 );
 router.post(
   "/assets/upload-sessions/:uploadId/complete",
-  authorize("content.catalog.manage"),
+  authorizeAny("content.catalog.manage", "content.cms.manage"),
   asyncHandler(async (req, res) =>
     res.json(
       success(
@@ -307,7 +309,7 @@ router.post(
         await library.completeUploadSession(
           req.params.uploadId,
           req.get("idempotency-key"),
-          req.actor,
+          actorContext(req),
         ),
       ),
     ),
@@ -315,22 +317,172 @@ router.post(
 );
 router.get(
   "/assets/:id",
-  authorize("content.catalog.manage"),
+  authorizeAny("content.catalog.manage", "content.cms.manage"),
   asyncHandler(async (req, res) =>
     res.json(success(req, await library.getAsset(id(req.params.id)))),
   ),
 );
 router.delete(
   "/assets/:id",
-  authorize("content.catalog.manage"),
+  authorizeAny("content.catalog.manage", "content.cms.manage"),
   asyncHandler(async (req, res) =>
     res.json(
-      success(req, await library.softDeleteAsset(id(req.params.id), req.actor)),
+      success(
+        req,
+        await library.softDeleteAsset(id(req.params.id), actorContext(req)),
+      ),
     ),
   ),
 );
 
 // Page types, domains, pages
+router.get(
+  "/pages/:pageId/editor",
+  authorize("content.cms.manage"),
+  asyncHandler(async (req, res) =>
+    res.json(
+      success(
+        req,
+        await landingCms.getEditor(id(req.params.pageId), actorContext(req)),
+      ),
+    ),
+  ),
+);
+router.get(
+  "/pages/:pageId/revisions",
+  authorize("content.cms.manage"),
+  asyncHandler(async (req, res) =>
+    res.json(
+      success(req, await landingCms.listRevisions(id(req.params.pageId))),
+    ),
+  ),
+);
+router.post(
+  "/pages/:pageId/revisions",
+  authorize("content.cms.manage"),
+  asyncHandler(async (req, res) =>
+    res
+      .status(201)
+      .json(
+        success(
+          req,
+          await landingCms.createDraft(
+            id(req.params.pageId),
+            actorContext(req),
+          ),
+        ),
+      ),
+  ),
+);
+router.patch(
+  "/page-revisions/:revisionId",
+  authorize("content.cms.manage"),
+  asyncHandler(async (req, res) =>
+    res.json(
+      success(
+        req,
+        await landingCms.updateRevision(
+          id(req.params.revisionId),
+          req.body,
+          actorContext(req),
+        ),
+      ),
+    ),
+  ),
+);
+router.post(
+  "/page-revisions/:revisionId/validate",
+  authorize("content.cms.manage"),
+  asyncHandler(async (req, res) =>
+    res.json(
+      success(
+        req,
+        await landingCms.validateRevision(id(req.params.revisionId)),
+      ),
+    ),
+  ),
+);
+router.post(
+  "/page-revisions/:revisionId/submit",
+  authorize("content.cms.manage"),
+  asyncHandler(async (req, res) =>
+    res.json(
+      success(
+        req,
+        await landingCms.submitRevision(
+          id(req.params.revisionId),
+          actorContext(req),
+        ),
+      ),
+    ),
+  ),
+);
+router.post(
+  "/page-revisions/:revisionId/reject",
+  authorize("content.review"),
+  asyncHandler(async (req, res) => {
+    only(req.body, ["comment"]);
+    res.json(
+      success(
+        req,
+        await landingCms.rejectRevision(
+          id(req.params.revisionId),
+          string(req.body.comment, "comment", { required: true, max: 5000 }),
+          actorContext(req),
+        ),
+      ),
+    );
+  }),
+);
+router.post(
+  "/page-revisions/:revisionId/publish",
+  authorize("content.publish"),
+  asyncHandler(async (req, res) =>
+    res.json(
+      success(
+        req,
+        await landingCms.publishRevision(
+          id(req.params.revisionId),
+          actorContext(req),
+        ),
+      ),
+    ),
+  ),
+);
+router.post(
+  "/page-revisions/:revisionId/preview-token",
+  authorize("content.cms.manage"),
+  asyncHandler(async (req, res) =>
+    res
+      .status(201)
+      .json(
+        success(
+          req,
+          await landingCms.createPreviewToken(id(req.params.revisionId)),
+        ),
+      ),
+  ),
+);
+router.post(
+  "/pages/:pageId/rollback",
+  authorize("content.publish"),
+  asyncHandler(async (req, res) => {
+    only(req.body, ["revisionId"]);
+    res
+      .status(201)
+      .json(
+        success(
+          req,
+          await landingCms.rollback(
+            id(req.params.pageId),
+            id(req.body.revisionId, "revisionId"),
+            actorContext(req),
+          ),
+        ),
+      );
+  }),
+);
+
 router.get(
   "/page-types",
   authorize("content.cms.manage"),

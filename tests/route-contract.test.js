@@ -13,7 +13,7 @@ test("every administrative route declares permission authorization", () => {
   );
   assert.ok(declarations.length > 40);
   for (const declaration of declarations) {
-    assert.match(declaration, /authorize\(["']content\./, declaration);
+    assert.match(declaration, /authorize(?:Any)?\(["']content\./, declaration);
   }
 });
 

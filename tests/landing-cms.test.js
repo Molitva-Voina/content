@@ -1,0 +1,293 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const {
+  checksum,
+  validateLandingDocument,
+  validateSeo,
+  migrateLegacyDocument,
+} = require("../src/services/landing-document");
+const landingCms = require("../src/services/landing-cms-service");
+const { changedSectionIds } = landingCms;
+const repository = require("../src/repositories/content-repository");
+const legacyCms = require("../src/services/cms-service");
+
+const validDocument = () => ({
+  schemaVersion: 2,
+  settings: {
+    theme: "default",
+    headerVariant: "default",
+    footerVariant: "default",
+  },
+  sections: [
+    {
+      id: "hero-main",
+      type: "hero",
+      enabled: true,
+      order: 100,
+      variant: "image-background",
+      props: {
+        title: "Молитва Воина",
+        backgroundAssetId: "125",
+      },
+    },
+    {
+      id: "live-broadcasts",
+      type: "dynamic-collection",
+      enabled: true,
+      order: 200,
+      variant: "broadcast-cards",
+      props: { title: "Прямые трансляции" },
+      dataSource: {
+        kind: "prayer-sessions",
+        filters: { status: ["live"] },
+        sort: "startedAt",
+        order: "desc",
+        limit: 3,
+      },
+    },
+  ],
+});
+
+test("landing schema validates allowlisted components and collects asset IDs", () => {
+  const result = validateLandingDocument(validDocument());
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.assetIds, ["125"]);
+});
+
+test("landing schema rejects DOM-unsafe content, data URLs and arbitrary APIs", () => {
+  const document = validDocument();
+  document.sections[0].props.backgroundAssetId = "data:image/png;base64,AAAA";
+  document.sections[0].props.onclick = "alert(1)";
+  document.sections[1].dataSource.url = "https://attacker.example/api";
+  const result = validateLandingDocument(document);
+  assert.equal(result.valid, false);
+  assert.match(
+    result.errors.map((error) => error.message).join("\n"),
+    /assetId|Data URL|Поле запрещено|backend URL/,
+  );
+});
+
+test("SEO requires bounded text and HTTPS on the page domain", () => {
+  const valid = validateSeo(
+    {
+      title: "Молитва Воина",
+      description: "Цифровое пространство для соборной молитвы",
+      canonicalUrl: "https://molitvavoina.ru/",
+      robots: "index,follow",
+      ogImageAssetId: "125",
+    },
+    "molitvavoina.ru",
+  );
+  assert.equal(valid.valid, true);
+  assert.deepEqual(valid.assetIds, ["125"]);
+
+  const invalid = validateSeo(
+    {
+      title: "",
+      description: "x".repeat(181),
+      canonicalUrl: "http://evil.example/",
+    },
+    "molitvavoina.ru",
+  );
+  assert.equal(invalid.valid, false);
+  assert.equal(invalid.errors.length, 4);
+});
+
+test("checksum is stable for equivalent key ordering", () => {
+  const left = checksum(
+    { schemaVersion: 2, settings: {}, sections: [] },
+    {
+      title: "Title",
+      description: "Description",
+    },
+  );
+  const right = checksum(
+    { sections: [], settings: {}, schemaVersion: 2 },
+    { description: "Description", title: "Title" },
+  );
+  assert.equal(left, right);
+  assert.match(left, /^[a-f0-9]{64}$/);
+});
+
+test("legacy migration creates stable sections and reports unknown bindings", () => {
+  const { document, report } = migrateLegacyDocument({
+    schemaVersion: 1,
+    entries: {
+      "text:section:nth-of-type(1)>h1:nth-of-type(1)": {
+        kind: "text",
+        value: "Заголовок",
+      },
+      unknown: { kind: "text", value: "Неизвестно" },
+    },
+    rolePoints: [[{ id: "join", text: "Присоединиться" }]],
+  });
+  assert.equal(document.schemaVersion, 2);
+  assert.equal(document.sections[0].id, "hero-main");
+  assert.equal(document.sections[6].props.items[0].points[0].id, "join");
+  assert.deepEqual(report.unknownKeys, ["unknown"]);
+});
+
+test("changed section audit includes updates, additions and removals", () => {
+  const before = validDocument();
+  const after = JSON.parse(JSON.stringify(before));
+  after.sections[0].props.title = "Новый заголовок";
+  after.sections.pop();
+  after.sections.push({
+    id: "cta-final",
+    type: "cta",
+    enabled: true,
+    order: 900,
+    variant: "banner",
+    props: {},
+  });
+  assert.deepEqual(changedSectionIds(before, after).sort(), [
+    "cta-final",
+    "hero-main",
+    "live-broadcasts",
+  ]);
+});
+
+test("revision migration enforces immutable publications and one active draft", () => {
+  const migration = fs.readFileSync(
+    path.resolve(
+      __dirname,
+      "../src/api/models/migrations/0006_landing_cms_revisions/migration.sql",
+    ),
+    "utf8",
+  );
+  assert.match(migration, /uq_content_page_revisions_active_draft/);
+  assert.match(migration, /WHERE status IN \('draft', 'rejected'\)/);
+  assert.match(migration, /trg_content_page_revisions_immutable/);
+  assert.match(migration, /published_revision_id/);
+  assert.match(migration, /draft_revision_id/);
+});
+
+test("publication archives the old revision and switches the page in one transaction", async () => {
+  const originals = {};
+  const replace = (name, implementation) => {
+    originals[name] = repository[name];
+    repository[name] = implementation;
+  };
+  const previous = {
+    id: 10n,
+    pageId: 1n,
+    revisionNumber: 1,
+    schemaVersion: 2,
+    status: "PUBLISHED",
+    document: validDocument(),
+    seo: {
+      title: "Старая версия",
+      description: "Описание старой опубликованной версии",
+    },
+  };
+  const candidate = {
+    id: 11n,
+    pageId: 1n,
+    revisionNumber: 2,
+    schemaVersion: 2,
+    status: "IN_REVIEW",
+    document: validDocument(),
+    seo: {
+      title: "Новая версия",
+      description: "Описание новой опубликованной версии",
+      canonicalUrl: "https://molitvavoina.ru/landing",
+    },
+    checksum: "a".repeat(64),
+    page: { id: 1n, domain: { domainName: "molitvavoina.ru" } },
+  };
+  const page = {
+    id: 1n,
+    title: "Молитва Воина",
+    slug: "landing",
+    domain: { domainName: "molitvavoina.ru" },
+    pageType: { code: "landing" },
+    publishedRevisionId: 10n,
+    draftRevisionId: 11n,
+    publishedRevision: previous,
+    draftRevision: candidate,
+  };
+  const operations = [];
+
+  try {
+    replace("transaction", async (work) => {
+      operations.push("transaction:start");
+      const result = await work({ transaction: true });
+      operations.push("transaction:commit");
+      return result;
+    });
+    replace("findUnique", async (model, args) => {
+      if (model === "pageRevision") {
+        if (args.where.id === candidate.id) return candidate;
+        if (args.where.id === previous.id) return previous;
+      }
+      if (model === "page") return page;
+      return null;
+    });
+    replace("findMany", async (model) =>
+      model === "asset" ? [{ id: 125n }] : [],
+    );
+    replace("update", async (model, args) => {
+      if (model === "pageRevision") {
+        const revision = args.where.id === previous.id ? previous : candidate;
+        Object.assign(revision, args.data);
+        operations.push(`revision:${revision.id}:${revision.status}`);
+        return revision;
+      }
+      if (model === "page") {
+        Object.assign(page, args.data);
+        operations.push(`page:${page.publishedRevisionId}`);
+        return page;
+      }
+      throw new Error(`Unexpected update ${model}`);
+    });
+    replace("create", async (model) => {
+      operations.push(`create:${model}`);
+      return {};
+    });
+
+    const result = await landingCms.publishRevision(candidate.id, {
+      userId: 42n,
+      requestId: "request-1",
+      permissions: new Set(["content.publish"]),
+    });
+
+    assert.equal(result.status, "PUBLISHED");
+    assert.equal(previous.status, "ARCHIVED");
+    assert.equal(page.publishedRevisionId, candidate.id);
+    assert.equal(page.draftRevisionId, null);
+    assert.deepEqual(operations.slice(0, 4), [
+      "transaction:start",
+      `revision:${previous.id}:ARCHIVED`,
+      `revision:${candidate.id}:PUBLISHED`,
+      `page:${candidate.id}`,
+    ]);
+    assert.equal(operations.at(-1), "transaction:commit");
+    assert.ok(operations.includes("create:workflowEvent"));
+    assert.ok(operations.includes("create:outboxEvent"));
+  } finally {
+    Object.assign(repository, originals);
+  }
+});
+
+test("legacy body writes stop after a page enters revision mode", async () => {
+  const original = repository.findUnique;
+  repository.findUnique = async () => ({
+    publishedRevisionId: 10n,
+    draftRevisionId: null,
+  });
+  try {
+    await assert.rejects(
+      legacyCms.updatePage(
+        1n,
+        { body: JSON.stringify({ schemaVersion: 1 }) },
+        { userId: 42n },
+      ),
+      (error) =>
+        error.statusCode === 409 && error.code === "PAGE_REVISION_API_REQUIRED",
+    );
+  } finally {
+    repository.findUnique = original;
+  }
+});

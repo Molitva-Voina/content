@@ -20,6 +20,20 @@ const authorize =
     return next();
   };
 
+const authorizeAny =
+  (...accepted) =>
+  (req, _res, next) => {
+    if (!req.actor) return next(errors.unauthorized());
+    if (!accepted.some((permission) => req.actor.permissions.has(permission)))
+      return next(
+        errors.forbidden(
+          "PERMISSION_DENIED",
+          `Требуется один из permissions: ${accepted.join(", ")}`,
+        ),
+      );
+    return next();
+  };
+
 const internal = async (req, _res, next) => {
   try {
     const authorization = req.get("authorization");
@@ -89,4 +103,4 @@ const requireService = (serviceId, scope) => (req, _res, next) => {
   return next();
 };
 
-module.exports = { authorize, internal, requireService };
+module.exports = { authorize, authorizeAny, internal, requireService };

@@ -102,7 +102,9 @@ function validateConfiguration() {
       Boolean(settings.integrations.captchaVerifyUrl) !==
       Boolean(settings.integrations.captchaSecret)
     ) {
-      missing.push("CAPTCHA_VERIFY_URL and CAPTCHA_SECRET must be set together");
+      missing.push(
+        "CAPTCHA_VERIFY_URL and CAPTCHA_SECRET must be set together",
+      );
     }
     if (!settings.integrations.notificationBaseUrl)
       missing.push("NOTIFICATION_BASE_URL");

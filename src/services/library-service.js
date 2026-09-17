@@ -19,6 +19,7 @@ const assetRules = {
     mimes: ["image/jpeg", "image/png", "image/webp"],
     max: () => settings.storage.coverMaxBytes,
     folder: "cover",
+    scope: "library",
     extensions: {
       "image/jpeg": "jpg",
       "image/png": "png",
@@ -29,6 +30,36 @@ const assetRules = {
     mimes: ["application/pdf"],
     max: () => settings.storage.documentMaxBytes,
     folder: "document",
+    scope: "library",
+    extensions: { "application/pdf": "pdf" },
+  },
+  LANDING_IMAGE: {
+    mimes: ["image/jpeg", "image/png", "image/webp"],
+    max: () => settings.storage.coverMaxBytes,
+    folder: "image",
+    scope: "cms",
+    extensions: {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+    },
+  },
+  LANDING_VIDEO_POSTER: {
+    mimes: ["image/jpeg", "image/png", "image/webp"],
+    max: () => settings.storage.coverMaxBytes,
+    folder: "poster",
+    scope: "cms",
+    extensions: {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+    },
+  },
+  LANDING_DOCUMENT: {
+    mimes: ["application/pdf"],
+    max: () => settings.storage.documentMaxBytes,
+    folder: "document",
+    scope: "cms",
     extensions: { "application/pdf": "pdf" },
   },
 };
@@ -227,7 +258,7 @@ async function createUploadSession(input, actor) {
   const year = now.getUTCFullYear();
   const month = String(now.getUTCMonth() + 1).padStart(2, "0");
   const filenameWithExtension = `${crypto.randomUUID()}.${rule.extensions[mimeType]}`;
-  const storageKey = `content/tmp/library/${rule.folder}/${year}/${month}/${filenameWithExtension}`;
+  const storageKey = `content/tmp/${rule.scope}/${rule.folder}/${year}/${month}/${filenameWithExtension}`;
   const session = await repo.create("uploadSession", {
     data: {
       kind,
@@ -376,6 +407,22 @@ async function completeUploadSession(uploadId, idempotencyKey, actor) {
       },
       tx,
     );
+    await repo.create(
+      "workflowEvent",
+      {
+        data: {
+          entityType: "ASSET",
+          entityId: asset.id,
+          action: "CREATED",
+          actorUserId: actor.userId,
+          metadata: {
+            kind: asset.kind,
+            requestId: actor.requestId ?? null,
+          },
+        },
+      },
+      tx,
+    );
     await outbox.record(tx, "content.storage.delete", {
       storageKey: fresh.storageKey,
     });
@@ -395,11 +442,26 @@ async function getAsset(assetId) {
 async function softDeleteAsset(assetId, actor) {
   const asset = await repo.findUnique("asset", {
     where: { id: assetId },
-    include: { _count: { select: { bookCovers: true, bookDocuments: true } } },
+    include: {
+      _count: {
+        select: {
+          bookCovers: true,
+          bookDocuments: true,
+          pageRevisions: true,
+        },
+      },
+    },
   });
   if (!asset) throw errors.notFound("ASSET_NOT_FOUND", "Asset не найден");
-  if (asset._count.bookCovers || asset._count.bookDocuments)
-    throw errors.conflict("ASSET_IN_USE", "Asset прикреплён к книге");
+  if (
+    asset._count.bookCovers ||
+    asset._count.bookDocuments ||
+    asset._count.pageRevisions
+  )
+    throw errors.conflict(
+      "ASSET_IN_USE",
+      "Asset используется опубликованным контентом",
+    );
   if (asset.deletedAt) return asset;
   return repo.transaction(async (tx) => {
     const deleted = await repo.update(
@@ -407,6 +469,22 @@ async function softDeleteAsset(assetId, actor) {
       {
         where: { id: assetId },
         data: { deletedAt: new Date(), deletedByUserId: actor.userId },
+      },
+      tx,
+    );
+    await repo.create(
+      "workflowEvent",
+      {
+        data: {
+          entityType: "ASSET",
+          entityId: asset.id,
+          action: "DELETED",
+          actorUserId: actor.userId,
+          metadata: {
+            kind: asset.kind,
+            requestId: actor.requestId ?? null,
+          },
+        },
       },
       tx,
     );
@@ -445,6 +523,25 @@ async function createCoverUrl(bookId) {
   return storage.createPublicAssetUrl(book.cover.storageKey);
 }
 
+async function createAssetPublicUrl(assetId) {
+  const asset = await repo.findFirst("asset", {
+    where: {
+      id: assetId,
+      deletedAt: null,
+      kind: {
+        in: ["LANDING_IMAGE", "LANDING_VIDEO_POSTER", "LANDING_DOCUMENT"],
+      },
+    },
+  });
+  if (!asset) throw errors.notFound("ASSET_NOT_FOUND", "Asset не найден");
+  return {
+    assetId: asset.id,
+    url: storage.createPublicAssetUrl(asset.storageKey),
+    expiresIn: settings.storage.signedUrlTtlSeconds,
+    mimeType: asset.mimeType,
+  };
+}
+
 module.exports = {
   listPublishedBooks,
   getPublishedBook,
@@ -460,4 +557,5 @@ module.exports = {
   softDeleteAsset,
   createDocumentDownloadUrl,
   createCoverUrl,
+  createAssetPublicUrl,
 };

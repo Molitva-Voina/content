@@ -10,8 +10,11 @@ enum ContentStatus {
 }
 
 enum AssetKind {
-  BOOK_COVER    @map("book_cover")
-  BOOK_DOCUMENT @map("book_document")
+  BOOK_COVER           @map("book_cover")
+  BOOK_DOCUMENT        @map("book_document")
+  LANDING_IMAGE        @map("landing_image")
+  LANDING_VIDEO_POSTER @map("landing_video_poster")
+  LANDING_DOCUMENT     @map("landing_document")
 
   @@map("asset_kind")
   @@schema("content")
@@ -44,6 +47,7 @@ enum ManagedEntityType {
   PAGE            @map("page")
   LEGAL_DOCUMENT  @map("legal_document")
   EMAIL_TEMPLATE  @map("email_template")
+  ASSET           @map("asset")
 
   @@map("managed_entity_type")
   @@schema("content")
@@ -58,6 +62,7 @@ enum WorkflowAction {
   PUBLISHED @map("published")
   ARCHIVED  @map("archived")
   RESTORED  @map("restored")
+  DELETED   @map("deleted")
 
   @@map("workflow_action")
   @@schema("content")

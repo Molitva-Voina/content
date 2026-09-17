@@ -12,6 +12,7 @@ const {
 const prayers = require("../../services/prayer-catalog-service");
 const library = require("../../services/library-service");
 const cms = require("../../services/cms-service");
+const landingCms = require("../../services/landing-cms-service");
 const legal = require("../../services/legal-document-service");
 const channels = require("../../services/contact-channel-service");
 const requests = require("../../services/contact-request-service");
@@ -172,6 +173,16 @@ router.get(
 );
 
 router.get(
+  "/assets/:id/public-url",
+  noStore,
+  asyncHandler(async (req, res) =>
+    res.json(
+      success(req, await library.createAssetPublicUrl(id(req.params.id))),
+    ),
+  ),
+);
+
+router.get(
   "/pages/resolve",
   publicCache(60),
   asyncHandler(async (req, res) => {
@@ -183,11 +194,21 @@ router.get(
         "UNKNOWN_FILTER",
         "Неизвестный query-параметр",
       );
+    const page = await landingCms.resolvePublishedPage(
+      req.query.domain,
+      req.query.slug ?? "",
+    );
+    res.set("ETag", `"${page.checksum}"`);
+    res.json(success(req, page));
+  }),
+);
+router.get(
+  "/page-revisions/preview",
+  noStore,
+  asyncHandler(async (req, res) => {
+    assertQuery(req.query, ["token"]);
     res.json(
-      success(
-        req,
-        await cms.resolvePublishedPage(req.query.domain, req.query.slug ?? ""),
-      ),
+      success(req, await landingCms.consumePreviewToken(req.query.token)),
     );
   }),
 );

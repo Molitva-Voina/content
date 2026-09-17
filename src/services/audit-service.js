@@ -11,6 +11,7 @@ async function listWorkflowEvents(filters, pagination) {
       "PAGE",
       "LEGAL_DOCUMENT",
       "EMAIL_TEMPLATE",
+      "ASSET",
     ]);
   if (filters.entityId) where.entityId = id(filters.entityId, "entityId");
   if (filters.actorUserId)
@@ -25,6 +26,7 @@ async function listWorkflowEvents(filters, pagination) {
       "PUBLISHED",
       "ARCHIVED",
       "RESTORED",
+      "DELETED",
     ]);
   if (filters.dateFrom || filters.dateTo)
     where.createdAt = {
