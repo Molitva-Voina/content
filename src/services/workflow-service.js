@@ -75,6 +75,34 @@ async function transitionEntity(entityType, entityId, action, comment, actor) {
         );
     }
     if (
+      entityType === "PRAYER_CATEGORY" &&
+      action === "publish" &&
+      current.parentId
+    ) {
+      const parent = await repo.findUnique(
+        "prayerCategory",
+        { where: { id: current.parentId } },
+        tx,
+      );
+      if (parent?.status !== "PUBLISHED")
+        throw errors.conflict(
+          "PRAYER_CATEGORY_PARENT_NOT_PUBLISHED",
+          "Сначала опубликуйте родительскую категорию",
+        );
+    }
+    if (entityType === "PRAYER_CATEGORY" && action === "archive") {
+      const publishedChildren = await repo.count(
+        "prayerCategory",
+        { where: { parentId: current.id, status: "PUBLISHED" } },
+        tx,
+      );
+      if (publishedChildren)
+        throw errors.conflict(
+          "PRAYER_CATEGORY_HAS_PUBLISHED_CHILDREN",
+          "Сначала архивируйте дочерние категории",
+        );
+    }
+    if (
       entityType === "LEGAL_DOCUMENT" &&
       action === "publish" &&
       !current.effectiveAt

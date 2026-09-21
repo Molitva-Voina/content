@@ -1,5 +1,6 @@
 model PrayerCategory {
   id                BigInt        @id @default(autoincrement()) @db.BigInt
+  parentId          BigInt?       @map("parent_id") @db.BigInt
   name              String        @db.VarChar(150)
   slug              String        @unique(map: "uq_content_prayer_categories_slug") @db.VarChar(160)
   description       String?       @db.Text
@@ -14,8 +15,11 @@ model PrayerCategory {
   createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  prayerTexts PrayerText[]
+  parent       PrayerCategory?  @relation("PrayerCategoryTree", fields: [parentId], references: [id], onDelete: Restrict, map: "fk_content_prayer_categories_parent")
+  children     PrayerCategory[] @relation("PrayerCategoryTree")
+  prayerTexts  PrayerText[]
 
+  @@index([parentId, sortOrder, name], map: "idx_content_prayer_categories_tree")
   @@index([status, updatedAt(sort: Desc)], map: "idx_content_prayer_categories_admin")
   @@map("prayer_categories")
   @@schema("content")

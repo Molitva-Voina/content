@@ -179,12 +179,16 @@ paths:
       { <<: *admin, tags: [Contacts], summary: Статус собственного обращения }
   /api/v1/admin/prayer-categories:
     get:
-      { <<: *admin, tags: [Admin], summary: Административный список категорий }
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Административный список категорий дерева,
+      }
     post:
       {
         <<: *admin,
         tags: [Admin],
-        summary: Создать категорию-черновик,
+        summary: Создать категорию или подкатегорию-черновик,
         requestBody: *writeBody,
       }
   /api/v1/admin/prayer-categories/reorder:
@@ -202,7 +206,7 @@ paths:
       {
         <<: *admin,
         tags: [Admin],
-        summary: Изменить категорию с expectedUpdatedAt,
+        summary: Изменить категорию или переместить её в дереве с expectedUpdatedAt,
         requestBody: *writeBody,
       }
     delete:

@@ -11,6 +11,7 @@ const { string, integer, only, id } = require("../utils/validation");
 const statuses = ["DRAFT", "IN_REVIEW", "REJECTED", "PUBLISHED", "ARCHIVED"];
 const publicCategoryFields = {
   id: true,
+  parentId: true,
   name: true,
   slug: true,
   description: true,
@@ -29,6 +30,7 @@ const publicPrayerFields = {
 
 const categoryInput = (input, patch = false) => {
   only(input, [
+    "parentId",
     "name",
     "slug",
     "description",
@@ -36,6 +38,12 @@ const categoryInput = (input, patch = false) => {
     ...(patch ? ["expectedUpdatedAt"] : []),
   ]);
   return {
+    parentId:
+      input.parentId === null
+        ? null
+        : input.parentId === undefined
+          ? undefined
+          : id(input.parentId, "parentId"),
     name: string(input.name, "name", { required: !patch, max: 150 }),
     slug: string(input.slug, "slug", {
       required: !patch,
@@ -75,15 +83,21 @@ const clean = (data) =>
 async function listPublishedCategories() {
   const categories = await repo.findMany("prayerCategory", {
     where: { status: "PUBLISHED" },
-    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    orderBy: [{ parentId: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
     select: {
       ...publicCategoryFields,
-      _count: { select: { prayerTexts: { where: { status: "PUBLISHED" } } } },
+      _count: {
+        select: {
+          prayerTexts: { where: { status: "PUBLISHED" } },
+          children: { where: { status: "PUBLISHED" } },
+        },
+      },
     },
   });
   return categories.map(({ _count, ...category }) => ({
     ...category,
     prayersCount: _count.prayerTexts,
+    childrenCount: _count.children,
   }));
 }
 
@@ -174,7 +188,7 @@ async function listAdminCategories(filters, pagination) {
       skip: pagination.skip,
       take: pagination.limit,
       orderBy: { [pagination.sort]: pagination.order },
-      include: { _count: { select: { prayerTexts: true } } },
+      include: { _count: { select: { prayerTexts: true, children: true } } },
     }),
     repo.count("prayerCategory", { where }),
   ]);
@@ -184,24 +198,87 @@ async function listAdminCategories(filters, pagination) {
 async function getAdminCategory(categoryId) {
   const item = await repo.findUnique("prayerCategory", {
     where: { id: categoryId },
-    include: { _count: { select: { prayerTexts: true } } },
+    include: { _count: { select: { prayerTexts: true, children: true } } },
   });
   if (!item)
     throw errors.notFound("PRAYER_CATEGORY_NOT_FOUND", "Категория не найдена");
   return item;
 }
 
-function createPrayerCategory(input, actor) {
+async function assertCategoryParent(
+  parentId,
+  categoryId = null,
+  requirePublished = false,
+) {
+  if (parentId === null || parentId === undefined) return null;
+  if (categoryId !== null && parentId === categoryId)
+    throw errors.conflict(
+      "PRAYER_CATEGORY_CYCLE",
+      "Категория не может быть родителем самой себе",
+    );
+
+  const visited = new Set();
+  let current = await repo.findUnique("prayerCategory", {
+    where: { id: parentId },
+  });
+  if (!current)
+    throw errors.notFound(
+      "PRAYER_CATEGORY_PARENT_NOT_FOUND",
+      "Родительская категория не найдена",
+    );
+  if (requirePublished && current.status !== "PUBLISHED")
+    throw errors.conflict(
+      "PRAYER_CATEGORY_PARENT_NOT_PUBLISHED",
+      "Сначала опубликуйте родительскую категорию",
+    );
+
+  while (current) {
+    const currentId = current.id.toString();
+    if (
+      visited.has(currentId) ||
+      (categoryId !== null && current.id === categoryId)
+    )
+      throw errors.conflict(
+        "PRAYER_CATEGORY_CYCLE",
+        "Категория не может быть перемещена внутрь собственной ветки",
+      );
+    visited.add(currentId);
+    if (current.parentId === null) break;
+    current = await repo.findUnique("prayerCategory", {
+      where: { id: current.parentId },
+    });
+  }
+  return parentId;
+}
+
+async function createPrayerCategory(input, actor) {
+  const data = clean(categoryInput(input));
+  await assertCategoryParent(data.parentId);
   return auditedCreate(
     "prayerCategory",
-    { ...clean(categoryInput(input)), createdByUserId: actor.userId },
+    { ...data, createdByUserId: actor.userId },
     "PRAYER_CATEGORY",
     actor,
   );
 }
 
-function updatePrayerCategory(categoryId, input, actor) {
+async function updatePrayerCategory(categoryId, input, actor) {
   const data = clean(categoryInput(input, true));
+  if (data.parentId !== undefined) {
+    const current = await repo.findUnique("prayerCategory", {
+      where: { id: categoryId },
+    });
+    if (!current)
+      throw errors.notFound(
+        "PRAYER_CATEGORY_NOT_FOUND",
+        "Категория не найдена",
+      );
+    await assertCategoryParent(
+      data.parentId,
+      categoryId,
+      current.status === "PUBLISHED",
+    );
+  }
   return versionedUpdate(
     "prayerCategory",
     categoryId,
@@ -237,6 +314,14 @@ async function reorderPrayerCategories(items, actor) {
         "PRAYER_CATEGORY_NOT_FOUND",
         "Одна из категорий не найдена",
       );
+    if (
+      new Set(existing.map((item) => item.parentId?.toString() ?? "root"))
+        .size !== 1
+    )
+      throw errors.conflict(
+        "REORDER_PARENT_MISMATCH",
+        "Переупорядочивать вместе можно только соседние категории",
+      );
     for (const item of normalized) {
       const current = existing.find((entry) => entry.id === item.id);
       await repo.update(
@@ -266,10 +351,15 @@ async function deletePrayerCategory(categoryId, actor) {
   return deleteDraft("prayerCategory", categoryId, {
     entityType: "PRAYER_CATEGORY",
     actor,
-    include: { _count: { select: { prayerTexts: true } } },
+    include: { _count: { select: { prayerTexts: true, children: true } } },
     assert: (current) => {
       if (current._count.prayerTexts)
         throw errors.conflict("CATEGORY_NOT_EMPTY", "В категории есть молитвы");
+      if (current._count.children)
+        throw errors.conflict(
+          "CATEGORY_HAS_CHILDREN",
+          "Сначала удалите или переместите дочерние категории",
+        );
     },
   });
 }
@@ -418,4 +508,5 @@ module.exports = {
   updatePrayer,
   reorderPrayers,
   deletePrayer,
+  assertCategoryParent,
 };
