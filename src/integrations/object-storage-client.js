@@ -57,8 +57,13 @@ function assertOwnedKey(key) {
 
 function canonicalQuery(params) {
   return [...params.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([key, value]) => `${encode(key)}=${encode(value)}`)
+    .map(([key, value]) => [encode(key), encode(value)])
+    .sort(([keyA, valueA], [keyB, valueB]) => {
+      if (keyA !== keyB) return keyA < keyB ? -1 : 1;
+      if (valueA === valueB) return 0;
+      return valueA < valueB ? -1 : 1;
+    })
+    .map(([key, value]) => `${key}=${value}`)
     .join("&");
 }
 

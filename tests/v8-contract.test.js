@@ -114,6 +114,10 @@ test("library PDF links explicitly select browser reading or download", () => {
   const download = new URL(downloadValue);
   assert.doesNotMatch(inlineValue, /\+/);
   assert.match(inlineValue, /%20/);
+  assert.ok(
+    inlineValue.indexOf("X-Amz-Algorithm") <
+      inlineValue.indexOf("response-content-disposition"),
+  );
   assert.match(
     inline.searchParams.get("response-content-disposition"),
     /^inline;/,
