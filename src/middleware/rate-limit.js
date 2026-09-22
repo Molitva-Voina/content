@@ -28,7 +28,14 @@ const rateLimit =
     buckets.set(id, bucket);
     res.set("RateLimit-Limit", String(max));
     res.set("RateLimit-Remaining", String(Math.max(0, max - bucket.count)));
-    if (bucket.count > max) return next(errors.tooMany());
+    res.set("RateLimit-Reset", String(Math.ceil(bucket.resetAt / 1000)));
+    if (bucket.count > max) {
+      res.set(
+        "Retry-After",
+        String(Math.max(1, Math.ceil((bucket.resetAt - now) / 1000))),
+      );
+      return next(errors.tooMany());
+    }
     return next();
   };
 

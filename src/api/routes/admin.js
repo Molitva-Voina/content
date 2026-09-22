@@ -288,7 +288,7 @@ router.post(
   authorizeAny("content.catalog.manage", "content.cms.manage"),
   rateLimit({
     windowMs: 60000,
-    max: 20,
+    max: 120,
     key: (req) => req.actor.userId.toString(),
   }),
   asyncHandler(async (req, res) =>
