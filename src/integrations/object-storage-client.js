@@ -114,7 +114,7 @@ function presign(
     "\n",
   );
   url.searchParams.set("X-Amz-Signature", hmac(signingKey(day), toSign, "hex"));
-  return url.toString();
+  return `${url.origin}${url.pathname}?${canonicalQuery(url.searchParams)}`;
 }
 
 async function signedFetch(url, method = "HEAD", options = {}) {

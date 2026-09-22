@@ -102,12 +102,18 @@ test("presigned upload keeps the public host/path and signs MIME plus checksum",
 });
 
 test("library PDF links explicitly select browser reading or download", () => {
-  const inline = new URL(
-    createInlineUrl("content/library/document/book.pdf", "Молитвослов.pdf"),
+  const inlineValue = createInlineUrl(
+    "content/library/document/book.pdf",
+    "Полный молитвослов.pdf",
   );
-  const download = new URL(
-    createDownloadUrl("content/library/document/book.pdf", "Молитвослов.pdf"),
+  const downloadValue = createDownloadUrl(
+    "content/library/document/book.pdf",
+    "Полный молитвослов.pdf",
   );
+  const inline = new URL(inlineValue);
+  const download = new URL(downloadValue);
+  assert.doesNotMatch(inlineValue, /\+/);
+  assert.match(inlineValue, /%20/);
   assert.match(
     inline.searchParams.get("response-content-disposition"),
     /^inline;/,
@@ -122,7 +128,7 @@ test("library PDF links explicitly select browser reading or download", () => {
   );
   assert.match(
     inline.searchParams.get("response-content-disposition"),
-    /%D0%9C/,
+    /%D0%9F/,
   );
 });
 
