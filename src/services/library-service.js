@@ -524,7 +524,7 @@ async function createDocumentDownloadUrl(bookId, disposition = "attachment") {
             book.document.storageKey,
             book.document.originalFilename,
           ),
-    expiresIn: settings.storage.signedUrlTtlSeconds,
+    expiresIn: settings.storage.documentUrlTtlSeconds,
     disposition: disposition === "inline" ? "inline" : "attachment",
     filename: book.document.originalFilename,
     mimeType: book.document.mimeType,

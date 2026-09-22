@@ -185,6 +185,11 @@ module.exports = {
       true,
     ),
     signedUrlTtlSeconds: int(process.env.S3_SIGNED_URL_TTL_SECONDS, 300, 1),
+    documentUrlTtlSeconds: int(
+      process.env.BOOK_DOCUMENT_URL_TTL_SECONDS,
+      3600,
+      60,
+    ),
     uploadUrlTtlSeconds: int(process.env.S3_UPLOAD_URL_TTL_SECONDS, 900, 1),
     cleanupIntervalMs: int(
       process.env.STORAGE_CLEANUP_INTERVAL_MS,

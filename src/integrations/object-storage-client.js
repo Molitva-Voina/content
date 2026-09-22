@@ -345,7 +345,7 @@ module.exports = {
     presign(
       key,
       "GET",
-      settings.storage.signedUrlTtlSeconds,
+      settings.storage.documentUrlTtlSeconds,
       true,
       {},
       {
@@ -360,7 +360,7 @@ module.exports = {
     presign(
       key,
       "GET",
-      settings.storage.signedUrlTtlSeconds,
+      settings.storage.documentUrlTtlSeconds,
       true,
       {},
       {
