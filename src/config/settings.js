@@ -214,7 +214,7 @@ module.exports = {
     coverMaxBytes: int(process.env.BOOK_COVER_MAX_BYTES, 5 * 1024 * 1024, 1),
     documentMaxBytes: int(
       process.env.BOOK_DOCUMENT_MAX_BYTES,
-      50 * 1024 * 1024,
+      100 * 1024 * 1024,
       1,
     ),
   },
