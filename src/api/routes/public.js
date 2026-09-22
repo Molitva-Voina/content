@@ -160,7 +160,13 @@ router.get(
   noStore,
   asyncHandler(async (req, res) =>
     res.json(
-      success(req, await library.createDocumentDownloadUrl(id(req.params.id))),
+      success(
+        req,
+        await library.createDocumentDownloadUrl(
+          id(req.params.id),
+          req.query.disposition === "inline" ? "inline" : "attachment",
+        ),
+      ),
     ),
   ),
 );

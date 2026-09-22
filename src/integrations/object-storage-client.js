@@ -62,7 +62,19 @@ function canonicalQuery(params) {
     .join("&");
 }
 
-function presign(key, method, expires, publicUrl = true, signedHeaders = {}) {
+const contentDisposition = (mode, filename) =>
+  `${mode}; filename="document.pdf"; filename*=UTF-8''${encodeURIComponent(
+    filename,
+  )}`;
+
+function presign(
+  key,
+  method,
+  expires,
+  publicUrl = true,
+  signedHeaders = {},
+  responseParameters = {},
+) {
   if (!settings.storage.accessKey || !settings.storage.secretKey)
     throw errors.unavailable(
       "STORAGE_NOT_CONFIGURED",
@@ -71,6 +83,10 @@ function presign(key, method, expires, publicUrl = true, signedHeaders = {}) {
   const url = objectUrl(key, publicUrl);
   const { amzDate, day } = dates();
   const scope = `${day}/${settings.storage.region}/s3/aws4_request`;
+  for (const [name, value] of Object.entries(responseParameters)) {
+    if (value != null && value !== "")
+      url.searchParams.set(name, String(value));
+  }
   url.searchParams.set("X-Amz-Algorithm", "AWS4-HMAC-SHA256");
   url.searchParams.set(
     "X-Amz-Credential",
@@ -325,8 +341,33 @@ module.exports = {
   createUploadRequest,
   createUploadUrl: (key) =>
     presign(key, "PUT", settings.storage.uploadUrlTtlSeconds),
-  createDownloadUrl: (key) =>
-    presign(key, "GET", settings.storage.signedUrlTtlSeconds),
+  createDownloadUrl: (key, filename = "document.pdf") =>
+    presign(
+      key,
+      "GET",
+      settings.storage.signedUrlTtlSeconds,
+      true,
+      {},
+      {
+        "response-content-type": "application/pdf",
+        "response-content-disposition": contentDisposition(
+          "attachment",
+          filename,
+        ),
+      },
+    ),
+  createInlineUrl: (key, filename = "document.pdf") =>
+    presign(
+      key,
+      "GET",
+      settings.storage.signedUrlTtlSeconds,
+      true,
+      {},
+      {
+        "response-content-type": "application/pdf",
+        "response-content-disposition": contentDisposition("inline", filename),
+      },
+    ),
   createPublicAssetUrl: (key) =>
     presign(key, "GET", settings.storage.signedUrlTtlSeconds),
 };

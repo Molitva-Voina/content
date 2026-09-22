@@ -74,6 +74,26 @@ async function transitionEntity(entityType, entityId, action, comment, actor) {
           "Сначала опубликуйте категорию молитвы",
         );
     }
+    if (entityType === "LIBRARY_BOOK" && action === "publish") {
+      const document = current.documentAssetId
+        ? await repo.findFirst(
+            "asset",
+            {
+              where: {
+                id: current.documentAssetId,
+                kind: "BOOK_DOCUMENT",
+                deletedAt: null,
+              },
+            },
+            tx,
+          )
+        : null;
+      if (!document)
+        throw errors.unprocessable(
+          "BOOK_DOCUMENT_REQUIRED",
+          "Для публикации книги загрузите PDF-документ",
+        );
+    }
     if (
       entityType === "PRAYER_CATEGORY" &&
       action === "publish" &&

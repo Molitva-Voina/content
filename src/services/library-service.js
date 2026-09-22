@@ -75,7 +75,14 @@ const publicBookSelect = {
   publishedAt: true,
   updatedAt: true,
   cover: { select: { id: true, mimeType: true, sizeBytes: true } },
-  document: { select: { id: true, mimeType: true, sizeBytes: true } },
+  document: {
+    select: {
+      id: true,
+      originalFilename: true,
+      mimeType: true,
+      sizeBytes: true,
+    },
+  },
 };
 const bookInput = (input, patch = false) => {
   only(input, [
@@ -495,7 +502,7 @@ async function softDeleteAsset(assetId, actor) {
   });
 }
 
-async function createDocumentDownloadUrl(bookId) {
+async function createDocumentDownloadUrl(bookId, disposition = "attachment") {
   const book = await repo.findFirst("libraryBook", {
     where: { id: bookId, status: "PUBLISHED" },
     include: { document: true },
@@ -507,8 +514,20 @@ async function createDocumentDownloadUrl(bookId) {
       "Документ книги не найден",
     );
   return {
-    url: storage.createDownloadUrl(book.document.storageKey),
+    url:
+      disposition === "inline"
+        ? storage.createInlineUrl(
+            book.document.storageKey,
+            book.document.originalFilename,
+          )
+        : storage.createDownloadUrl(
+            book.document.storageKey,
+            book.document.originalFilename,
+          ),
     expiresIn: settings.storage.signedUrlTtlSeconds,
+    disposition: disposition === "inline" ? "inline" : "attachment",
+    filename: book.document.originalFilename,
+    mimeType: book.document.mimeType,
   };
 }
 

@@ -123,7 +123,25 @@ paths:
       }
   /api/v1/library/books/{id}/document:
     parameters: [{ $ref: "#/components/parameters/Id" }]
-    get: { <<: *public, tags: [Library], summary: Signed URL документа }
+    get:
+      {
+        <<: *public,
+        tags: [Library],
+        summary: Signed URL документа для чтения или скачивания,
+        parameters:
+          [
+            {
+              name: disposition,
+              in: query,
+              schema:
+                {
+                  type: string,
+                  enum: [inline, attachment],
+                  default: attachment,
+                },
+            },
+          ],
+      }
   /api/v1/pages/resolve:
     get:
       {

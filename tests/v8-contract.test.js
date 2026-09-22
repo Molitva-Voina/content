@@ -32,6 +32,8 @@ const {
 const { validateEnvelope } = require("../src/integrations/rabbitmq-client");
 const {
   createUploadRequest,
+  createDownloadUrl,
+  createInlineUrl,
 } = require("../src/integrations/object-storage-client");
 const { render } = require("../src/services/email-template-service");
 
@@ -97,6 +99,31 @@ test("presigned upload keeps the public host/path and signs MIME plus checksum",
     "content-type": "image/png",
     "x-amz-meta-sha256": "a".repeat(64),
   });
+});
+
+test("library PDF links explicitly select browser reading or download", () => {
+  const inline = new URL(
+    createInlineUrl("content/library/document/book.pdf", "Молитвослов.pdf"),
+  );
+  const download = new URL(
+    createDownloadUrl("content/library/document/book.pdf", "Молитвослов.pdf"),
+  );
+  assert.match(
+    inline.searchParams.get("response-content-disposition"),
+    /^inline;/,
+  );
+  assert.match(
+    download.searchParams.get("response-content-disposition"),
+    /^attachment;/,
+  );
+  assert.equal(
+    inline.searchParams.get("response-content-type"),
+    "application/pdf",
+  );
+  assert.match(
+    inline.searchParams.get("response-content-disposition"),
+    /%D0%9C/,
+  );
 });
 
 test("template variable schema rejects unsafe URL schemes and wrong types", () => {
