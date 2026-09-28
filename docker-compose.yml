@@ -36,7 +36,7 @@ services:
 
   content-minio:
     <<: *service-defaults
-    image: quay.io/minio/minio:RELEASE.2024-08-29T01-40-52Z
+    image: ${MINIO_IMAGE:-ghcr.io/molitva-voina/minio:RELEASE.2025-10-15T17-29-55Z}
     labels:
       logging.molitva.enabled: "true"
       logging.molitva.project: molitva-content
@@ -59,7 +59,7 @@ services:
 
   content-minio-init:
     <<: *service-defaults
-    image: quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z
+    image: ${MINIO_MC_IMAGE:-ghcr.io/molitva-voina/mc:RELEASE.2025-08-13T08-35-41Z}
     labels:
       logging.molitva.enabled: "true"
       logging.molitva.project: molitva-content
