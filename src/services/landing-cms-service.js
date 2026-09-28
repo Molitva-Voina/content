@@ -12,6 +12,7 @@ const {
 } = require("./landing-document");
 
 const EDITABLE_STATUSES = ["DRAFT", "REJECTED"];
+const DIRECT_PUBLISHABLE_STATUSES = ["DRAFT", "REJECTED", "IN_REVIEW"];
 const ACTIVE_ASSET_KINDS = [
   "LANDING_IMAGE",
   "LANDING_VIDEO_POSTER",
@@ -540,6 +541,119 @@ async function publishRevision(revisionId, actor) {
   });
 }
 
+async function publishRevisionUpdate(revisionId, input, actor) {
+  assertObject(input, "body");
+  const allowed = new Set(["document", "seo", "expectedVersion"]);
+  const unknown = Object.keys(input).filter((key) => !allowed.has(key));
+  if (unknown.length)
+    throw errors.badRequest(
+      "UNKNOWN_FIELD",
+      "Переданы неизвестные поля",
+      unknown.map((field) => ({ field })),
+    );
+  if (!Number.isInteger(input.expectedVersion) || input.expectedVersion < 1)
+    throw errors.badRequest(
+      "EXPECTED_VERSION_REQUIRED",
+      "expectedVersion должен быть положительным целым числом",
+    );
+
+  return repo.transaction(async (tx) => {
+    const current = await getRevision(revisionId, tx);
+    if (!DIRECT_PUBLISHABLE_STATUSES.includes(current.status))
+      throw errors.conflict(
+        "REVISION_IMMUTABLE",
+        "Сразу публиковать можно только DRAFT, REJECTED или IN_REVIEW ревизию",
+      );
+
+    const document = input.document ?? current.document;
+    const seo = input.seo ?? current.seo;
+    const result = await validatePayload(
+      document,
+      seo,
+      current.page.domain.domainName,
+      tx,
+    );
+    assertValid(result);
+
+    const page = await pageWithRevisions(current.pageId, tx);
+    const now = new Date();
+    const updated = await repo.updateMany(
+      "pageRevision",
+      {
+        where: {
+          id: revisionId,
+          version: input.expectedVersion,
+          status: { in: DIRECT_PUBLISHABLE_STATUSES },
+        },
+        data: {
+          document,
+          seo,
+          schemaVersion: 2,
+          checksum: checksum(document, seo),
+          version: { increment: 1 },
+          status: "PUBLISHED",
+          publishedAt: now,
+          publishedByUserId: actor.userId,
+          updatedByUserId: actor.userId,
+        },
+      },
+      tx,
+    );
+    if (updated.count !== 1)
+      throw errors.conflict(
+        "REVISION_VERSION_CONFLICT",
+        "Ревизия была изменена или опубликована другим пользователем",
+      );
+
+    await syncAssets(tx, revisionId, result.assetIds);
+    if (page.publishedRevisionId && page.publishedRevisionId !== revisionId) {
+      await repo.update(
+        "pageRevision",
+        {
+          where: { id: page.publishedRevisionId },
+          data: { status: "ARCHIVED", updatedByUserId: actor.userId },
+        },
+        tx,
+      );
+    }
+    await repo.update(
+      "page",
+      {
+        where: { id: current.pageId },
+        data: {
+          publishedRevisionId: revisionId,
+          draftRevisionId: null,
+          status: "PUBLISHED",
+          publishedAt: now,
+          publishedByUserId: actor.userId,
+          updatedByUserId: actor.userId,
+        },
+      },
+      tx,
+    );
+
+    const published = await getRevision(revisionId, tx);
+    await writeAudit(tx, {
+      pageId: current.pageId,
+      revisionId,
+      action: "PUBLISHED",
+      fromStatus: current.status,
+      toStatus: "PUBLISHED",
+      actor,
+      changedSectionIds: changedSectionIds(
+        page.publishedRevision?.document,
+        document,
+      ),
+    });
+    await outbox.recordDomainEvent(tx, "content.item.published.v1", {
+      itemId: current.pageId.toString(),
+      itemType: "page",
+      status: "PUBLISHED",
+    });
+    return published;
+  });
+}
+
 async function rollback(pageId, sourceRevisionId, actor) {
   return repo.transaction(async (tx) => {
     const page = await pageWithRevisions(pageId, tx);
@@ -678,6 +792,7 @@ module.exports = {
   rejectRevision: (revisionId, comment, actor) =>
     transition(revisionId, "reject", comment, actor),
   publishRevision,
+  publishRevisionUpdate,
   rollback,
   createPreviewToken,
   consumePreviewToken,

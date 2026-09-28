@@ -450,6 +450,22 @@ router.post(
   ),
 );
 router.post(
+  "/page-revisions/:revisionId/publish-update",
+  authorize("content.cms.manage", "content.publish"),
+  asyncHandler(async (req, res) =>
+    res.json(
+      success(
+        req,
+        await landingCms.publishRevisionUpdate(
+          id(req.params.revisionId),
+          req.body,
+          actorContext(req),
+        ),
+      ),
+    ),
+  ),
+);
+router.post(
   "/page-revisions/:revisionId/preview-token",
   authorize("content.cms.manage"),
   asyncHandler(async (req, res) =>

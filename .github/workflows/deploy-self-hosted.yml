@@ -2,6 +2,8 @@ name: Deploy Content on production runner
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 
 permissions:
   contents: read

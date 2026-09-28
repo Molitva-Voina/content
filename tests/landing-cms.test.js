@@ -271,6 +271,208 @@ test("publication archives the old revision and switches the page in one transac
   }
 });
 
+test("admin update publishes content and switches the page in one transaction", async () => {
+  const originals = {};
+  const replace = (name, implementation) => {
+    originals[name] = repository[name];
+    repository[name] = implementation;
+  };
+  const oldDocument = validDocument();
+  const newDocument = validDocument();
+  newDocument.sections[0].props.title = "Новый опубликованный заголовок";
+  const previous = {
+    id: 20n,
+    pageId: 1n,
+    status: "PUBLISHED",
+    document: oldDocument,
+  };
+  const candidate = {
+    id: 21n,
+    pageId: 1n,
+    revisionNumber: 2,
+    schemaVersion: 2,
+    status: "DRAFT",
+    version: 1,
+    document: oldDocument,
+    seo: {
+      title: "Молитва Воина",
+      description: "Описание новой опубликованной версии",
+      canonicalUrl: "https://molitvavoina.ru/landing",
+    },
+    checksum: "a".repeat(64),
+    page: { id: 1n, domain: { domainName: "molitvavoina.ru" } },
+  };
+  const page = {
+    id: 1n,
+    slug: "landing",
+    domain: { domainName: "molitvavoina.ru" },
+    pageType: { code: "landing" },
+    publishedRevisionId: previous.id,
+    draftRevisionId: candidate.id,
+    publishedRevision: previous,
+    draftRevision: candidate,
+  };
+  const operations = [];
+
+  try {
+    replace("transaction", async (work) => {
+      operations.push("transaction:start");
+      const result = await work({ transaction: true });
+      operations.push("transaction:commit");
+      return result;
+    });
+    replace("findUnique", async (model, args) => {
+      if (model === "pageRevision") {
+        if (args.where.id === candidate.id) return candidate;
+        if (args.where.id === previous.id) return previous;
+      }
+      if (model === "page") return page;
+      return null;
+    });
+    replace("findMany", async (model) =>
+      model === "asset" ? [{ id: 125n }] : [],
+    );
+    replace("updateMany", async (model, args) => {
+      assert.equal(model, "pageRevision");
+      assert.equal(args.where.version, 1);
+      assert.deepEqual(args.where.status.in, [
+        "DRAFT",
+        "REJECTED",
+        "IN_REVIEW",
+      ]);
+      Object.assign(candidate, args.data, {
+        version: candidate.version + 1,
+      });
+      operations.push(`publish:${candidate.id}`);
+      return { count: 1 };
+    });
+    replace("deleteMany", async (model) => {
+      operations.push(`delete:${model}`);
+      return { count: 0 };
+    });
+    replace("update", async (model, args) => {
+      if (model === "pageRevision") {
+        Object.assign(previous, args.data);
+        operations.push(`archive:${previous.id}`);
+        return previous;
+      }
+      if (model === "page") {
+        Object.assign(page, args.data);
+        operations.push(`page:${page.publishedRevisionId}`);
+        return page;
+      }
+      throw new Error(`Unexpected update ${model}`);
+    });
+    replace("create", async (model) => {
+      operations.push(`create:${model}`);
+      return {};
+    });
+
+    const result = await landingCms.publishRevisionUpdate(
+      candidate.id,
+      {
+        document: newDocument,
+        seo: candidate.seo,
+        expectedVersion: 1,
+      },
+      {
+        userId: 42n,
+        requestId: "request-direct-publish",
+        permissions: new Set(["content.cms.manage", "content.publish"]),
+      },
+    );
+
+    assert.equal(result.status, "PUBLISHED");
+    assert.equal(result.version, 2);
+    assert.equal(
+      result.document.sections[0].props.title,
+      newDocument.sections[0].props.title,
+    );
+    assert.equal(previous.status, "ARCHIVED");
+    assert.equal(page.publishedRevisionId, candidate.id);
+    assert.equal(page.draftRevisionId, null);
+    assert.deepEqual(operations.slice(0, 5), [
+      "transaction:start",
+      `publish:${candidate.id}`,
+      "delete:pageRevisionAsset",
+      "create:pageRevisionAsset",
+      `archive:${previous.id}`,
+    ]);
+    assert.equal(operations.at(-1), "transaction:commit");
+    assert.ok(operations.includes("create:workflowEvent"));
+    assert.ok(operations.includes("create:outboxEvent"));
+  } finally {
+    Object.assign(repository, originals);
+  }
+});
+
+test("admin update can recover and publish a revision left in review", async () => {
+  const originals = {};
+  const replace = (name, implementation) => {
+    originals[name] = repository[name];
+    repository[name] = implementation;
+  };
+  const candidate = {
+    id: 31n,
+    pageId: 1n,
+    revisionNumber: 3,
+    schemaVersion: 2,
+    status: "IN_REVIEW",
+    version: 4,
+    document: validDocument(),
+    seo: {
+      title: "Молитва Воина",
+      description: "Описание опубликованной версии",
+      canonicalUrl: "https://molitvavoina.ru/landing",
+    },
+    page: { id: 1n, domain: { domainName: "molitvavoina.ru" } },
+  };
+  const page = {
+    id: 1n,
+    slug: "landing",
+    domain: { domainName: "molitvavoina.ru" },
+    pageType: { code: "landing" },
+    publishedRevisionId: null,
+    draftRevisionId: candidate.id,
+    publishedRevision: null,
+    draftRevision: candidate,
+  };
+
+  try {
+    replace("transaction", async (work) => work({ transaction: true }));
+    replace("findUnique", async (model) =>
+      model === "pageRevision" ? candidate : page,
+    );
+    replace("findMany", async (model) =>
+      model === "asset" ? [{ id: 125n }] : [],
+    );
+    replace("updateMany", async (_model, args) => {
+      Object.assign(candidate, args.data, { version: candidate.version + 1 });
+      return { count: 1 };
+    });
+    replace("deleteMany", async () => ({ count: 0 }));
+    replace("update", async (_model, args) => {
+      Object.assign(page, args.data);
+      return page;
+    });
+    replace("create", async () => ({}));
+
+    const result = await landingCms.publishRevisionUpdate(
+      candidate.id,
+      {
+        document: candidate.document,
+        seo: candidate.seo,
+        expectedVersion: 4,
+      },
+      { userId: 42n, permissions: new Set() },
+    );
+    assert.equal(result.status, "PUBLISHED");
+    assert.equal(result.version, 5);
+  } finally {
+    Object.assign(repository, originals);
+  }
+});
+
 test("legacy body writes stop after a page enters revision mode", async () => {
   const original = repository.findUnique;
   repository.findUnique = async () => ({

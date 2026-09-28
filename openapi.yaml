@@ -675,6 +675,14 @@ paths:
         tags: [CMS and SEO],
         summary: Атомарно опубликовать ревизию,
       }
+  /api/v1/admin/page-revisions/{revisionId}/publish-update:
+    post:
+      {
+        <<: *admin,
+        tags: [CMS and SEO],
+        summary: Атомарно сохранить и сразу опубликовать изменение администратора,
+        requestBody: *writeBody,
+      }
   /api/v1/admin/page-revisions/{revisionId}/preview-token:
     post:
       {
