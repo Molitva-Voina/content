@@ -197,6 +197,38 @@ router.post(
     res.status(201).json(success(req, { imported: items.length }));
   }),
 );
+router.post(
+  "/prayers/workflow",
+  authorize("content.catalog.manage"),
+  asyncHandler(async (req, res) => {
+    only(req.body, ["ids", "action"]);
+    if (
+      !Array.isArray(req.body.ids) ||
+      !req.body.ids.length ||
+      req.body.ids.length > 200
+    )
+      throw errors.badRequest(
+        "WORKFLOW_ENTITY_IDS_INVALID",
+        "ids должен содержать от 1 до 200 молитв",
+      );
+    const entityIds = req.body.ids.map((value, index) =>
+      id(value, `ids[${index}]`),
+    );
+    const action = string(req.body.action, "action", {
+      required: true,
+      max: 20,
+      pattern: /^(submit|publish)$/,
+    });
+    const items = await workflow.transitionEntities(
+      "PRAYER_TEXT",
+      entityIds,
+      action,
+      null,
+      req.actor,
+    );
+    res.json(success(req, { updated: items.length }));
+  }),
+);
 router.patch(
   "/prayers/:id",
   authorize("content.catalog.manage"),

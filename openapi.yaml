@@ -277,6 +277,14 @@ paths:
             "413": { $ref: "#/components/responses/Error" },
           },
       }
+  /api/v1/admin/prayers/workflow:
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Пакетно отправить молитвы на проверку или опубликовать,
+        requestBody: *writeBody,
+      }
   /api/v1/admin/prayers/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get: { <<: *admin, tags: [Admin], summary: Карточка молитвы }
