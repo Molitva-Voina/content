@@ -3,6 +3,7 @@ model PrayerText {
   categoryId        BigInt        @map("category_id") @db.BigInt
   name              String        @db.VarChar(200)
   body              String        @db.Text
+  bodyHtml          String?       @map("body_html") @db.Text
   sortOrder         Int           @default(0) @map("sort_order")
   status            ContentStatus @default(DRAFT)
   createdByUserId   BigInt        @map("created_by_user_id") @db.BigInt

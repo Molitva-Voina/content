@@ -4,6 +4,47 @@ const assert = require("node:assert/strict");
 const enabled = Boolean(process.env.TEST_DATABASE_URL);
 
 test(
+  "repository: versioned update accepts the millisecond token for a microsecond database timestamp",
+  { skip: !enabled },
+  async () => {
+    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+    const { PrismaClient } = require("@prisma/client");
+    const { versionedUpdate } = require("../src/services/crud-service");
+    const prisma = new PrismaClient();
+    const marker = `version-${Date.now()}`;
+    try {
+      const category = await prisma.prayerCategory.create({
+        data: {
+          name: marker,
+          slug: marker,
+          status: "DRAFT",
+          createdByUserId: 1n,
+        },
+      });
+      await prisma.$executeRaw`
+        UPDATE content.prayer_categories
+        SET updated_at = '2026-09-28T12:34:56.123456Z'::timestamptz
+        WHERE id = ${category.id}
+      `;
+      const current = await prisma.prayerCategory.findUnique({
+        where: { id: category.id },
+      });
+      const updated = await versionedUpdate(
+        "prayerCategory",
+        category.id,
+        current.updatedAt.toISOString(),
+        { name: `${marker}-updated` },
+      );
+      assert.equal(updated.name, `${marker}-updated`);
+      assert.ok(updated.updatedAt.getTime() > current.updatedAt.getTime());
+    } finally {
+      await prisma.prayerCategory.deleteMany({ where: { slug: marker } });
+      await prisma.$disconnect();
+    }
+  },
+);
+
+test(
   "repository: drafts never appear in published category query",
   { skip: !enabled },
   async () => {

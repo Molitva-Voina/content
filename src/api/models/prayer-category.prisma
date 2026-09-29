@@ -15,9 +15,9 @@ model PrayerCategory {
   createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  parent       PrayerCategory?  @relation("PrayerCategoryTree", fields: [parentId], references: [id], onDelete: Restrict, map: "fk_content_prayer_categories_parent")
-  children     PrayerCategory[] @relation("PrayerCategoryTree")
-  prayerTexts  PrayerText[]
+  parent      PrayerCategory?  @relation("PrayerCategoryTree", fields: [parentId], references: [id], onDelete: Restrict, map: "fk_content_prayer_categories_parent")
+  children    PrayerCategory[] @relation("PrayerCategoryTree")
+  prayerTexts PrayerText[]
 
   @@index([parentId, sortOrder, name], map: "idx_content_prayer_categories_tree")
   @@index([status, updatedAt(sort: Desc)], map: "idx_content_prayer_categories_admin")

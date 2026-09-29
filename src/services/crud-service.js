@@ -22,6 +22,12 @@ async function versionedUpdate(
       "Некорректный expectedUpdatedAt",
     );
   return repo.transaction(async (tx) => {
+    const exists = await repo.lockById(model, id, tx);
+    if (!exists)
+      throw errors.notFound(
+        options.notFoundCode ?? "CONTENT_NOT_FOUND",
+        "Объект не найден",
+      );
     const current = await repo.findUnique(
       model,
       { where: { id }, include: options.include },
@@ -50,23 +56,12 @@ async function versionedUpdate(
         "Изменять опубликованный материал может только publisher",
       );
     }
-    const changed = await repo.updateMany(
-      model,
-      { where: { id, updatedAt: expected }, data },
-      tx,
+    const updatedAt = new Date(
+      Math.max(Date.now(), current.updatedAt.getTime() + 1),
     );
-    if (changed.count !== 1) {
-      const latest = await repo.findUnique(model, { where: { id } }, tx);
-      const error = errors.conflict(
-        "CONTENT_VERSION_CONFLICT",
-        "Объект уже был изменён",
-      );
-      error.details = [{ actualUpdatedAt: latest?.updatedAt?.toISOString() }];
-      throw error;
-    }
-    const updated = await repo.findUnique(
+    const updated = await repo.update(
       model,
-      { where: { id }, include: options.include },
+      { where: { id }, data: { ...data, updatedAt }, include: options.include },
       tx,
     );
     if (options.entityType)

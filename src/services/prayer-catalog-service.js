@@ -7,6 +7,7 @@ const {
 } = require("./crud-service");
 const { writeWorkflowEvent } = require("./workflow-service");
 const { string, integer, only, id } = require("../utils/validation");
+const { sanitizeRichTextHtml } = require("../utils/content");
 
 const statuses = ["DRAFT", "IN_REVIEW", "REJECTED", "PUBLISHED", "ARCHIVED"];
 const publicCategoryFields = {
@@ -23,6 +24,7 @@ const publicPrayerFields = {
   id: true,
   name: true,
   body: true,
+  bodyHtml: true,
   sortOrder: true,
   publishedAt: true,
   updatedAt: true,
@@ -62,6 +64,7 @@ const prayerInput = (input, patch = false) => {
     "categoryId",
     "name",
     "body",
+    "bodyHtml",
     "sortOrder",
     ...(patch ? ["expectedUpdatedAt"] : []),
   ]);
@@ -72,6 +75,17 @@ const prayerInput = (input, patch = false) => {
         : id(input.categoryId, "categoryId"),
     name: string(input.name, "name", { required: !patch, max: 200 }),
     body: string(input.body, "body", { required: !patch, max: 200000 }),
+    bodyHtml:
+      input.bodyHtml === undefined
+        ? undefined
+        : sanitizeRichTextHtml(
+            string(input.bodyHtml, "bodyHtml", {
+              required: !patch,
+              max: 500000,
+              trim: false,
+              nullable: true,
+            }),
+          ),
     sortOrder: integer(input.sortOrder, "sortOrder", { min: 0 }),
   };
 };
@@ -434,7 +448,7 @@ async function updatePrayer(prayerId, input, actor) {
     prayerId,
     input.expectedUpdatedAt,
     { ...data, updatedByUserId: actor.userId },
-    { entityType: "PRAYER_TEXT", actor },
+    { entityType: "PRAYER_TEXT", actor, include: { category: true } },
   );
 }
 

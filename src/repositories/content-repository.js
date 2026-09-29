@@ -2,6 +2,17 @@ const { prisma } = require("../config/prisma");
 
 const delegate = (model, client = prisma) => client[model];
 
+const tableByModel = Object.freeze({
+  contactChannel: "contact_channels",
+  legalDocument: "legal_documents",
+  libraryBook: "library_books",
+  page: "pages",
+  pageType: "page_types",
+  prayerCategory: "prayer_categories",
+  prayerText: "prayer_texts",
+  seoDomain: "seo_domains",
+});
+
 const repo = {
   transaction: (work, options) =>
     prisma.$transaction((tx) => work(tx), options),
@@ -24,6 +35,16 @@ const repo = {
   create: (model, args, client) => delegate(model, client).create(args),
   update: (model, args, client) => delegate(model, client).update(args),
   updateMany: (model, args, client) => delegate(model, client).updateMany(args),
+  lockById: async (model, id, client = prisma) => {
+    const table = tableByModel[model];
+    if (!table)
+      throw new Error(`Row locking is not configured for model ${model}`);
+    const rows = await client.$queryRawUnsafe(
+      `SELECT id FROM content.${table} WHERE id = $1 FOR UPDATE`,
+      id,
+    );
+    return rows.length === 1;
+  },
   delete: (model, args, client) => delegate(model, client).delete(args),
   deleteMany: (model, args, client) => delegate(model, client).deleteMany(args),
 };
