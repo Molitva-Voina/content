@@ -431,6 +431,71 @@ async function createPrayer(input, actor) {
   );
 }
 
+async function importPrayers(input, actor) {
+  only(input, ["categoryId", "items", "sourceFilename"]);
+  const categoryId = id(input.categoryId, "categoryId");
+  const sourceFilename = string(input.sourceFilename, "sourceFilename", {
+    max: 255,
+  });
+  if (
+    !Array.isArray(input.items) ||
+    !input.items.length ||
+    input.items.length > 200
+  )
+    throw errors.badRequest(
+      "PRAYER_IMPORT_ITEMS_INVALID",
+      "items должен содержать от 1 до 200 молитв",
+    );
+
+  const normalized = input.items.map((item, index) => {
+    only(item, ["name", "body", "bodyHtml", "sortOrder"], `items[${index}]`);
+    return clean(prayerInput({ ...item, categoryId }));
+  });
+  const totalTextSize = normalized.reduce(
+    (sum, item) =>
+      sum + item.name.length + item.body.length + (item.bodyHtml?.length ?? 0),
+    0,
+  );
+  if (totalTextSize > 2000000)
+    throw errors.tooLarge(
+      "Суммарный объём импортируемых молитв превышает 2 МБ",
+    );
+
+  const category = await repo.findUnique("prayerCategory", {
+    where: { id: categoryId },
+  });
+  if (!category)
+    throw errors.notFound("PRAYER_CATEGORY_NOT_FOUND", "Категория не найдена");
+
+  return repo.transaction(async (tx) => {
+    const created = [];
+    for (const data of normalized) {
+      const prayer = await repo.create(
+        "prayerText",
+        {
+          data: { ...data, createdByUserId: actor.userId },
+          include: { category: true },
+        },
+        tx,
+      );
+      await writeWorkflowEvent(tx, {
+        entityType: "PRAYER_TEXT",
+        entityId: prayer.id,
+        action: "CREATED",
+        fromStatus: null,
+        toStatus: prayer.status,
+        actorUserId: actor.userId,
+        comment: sourceFilename
+          ? `Импортировано из DOCX: ${sourceFilename}`
+          : "Импортировано из DOCX",
+        metadata: { source: "docx", sourceFilename: sourceFilename ?? null },
+      });
+      created.push(prayer);
+    }
+    return created;
+  });
+}
+
 async function updatePrayer(prayerId, input, actor) {
   const data = clean(prayerInput(input, true));
   if (data.categoryId) {
@@ -519,6 +584,7 @@ module.exports = {
   listAdminPrayers,
   getAdminPrayer,
   createPrayer,
+  importPrayers,
   updatePrayer,
   reorderPrayers,
   deletePrayer,

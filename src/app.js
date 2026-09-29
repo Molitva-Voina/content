@@ -59,7 +59,12 @@ app.use(
     ],
   }),
 );
-app.use(express.json({ limit: "1mb" }));
+const defaultJsonParser = express.json({ limit: "1mb" });
+app.use((req, res, next) =>
+  req.path === "/api/v1/admin/prayers/import"
+    ? next()
+    : defaultJsonParser(req, res, next),
+);
 app.use((req, _res, next) => {
   if (
     ["POST", "PUT", "PATCH", "DELETE"].includes(req.method) &&

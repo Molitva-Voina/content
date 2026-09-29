@@ -264,6 +264,19 @@ paths:
         summary: Переупорядочить молитвы,
         requestBody: *writeBody,
       }
+  /api/v1/admin/prayers/import:
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Атомарно импортировать до 200 молитв из подготовленного DOCX,
+        requestBody: *writeBody,
+        responses:
+          {
+            "201": { $ref: "#/components/responses/Success" },
+            "413": { $ref: "#/components/responses/Error" },
+          },
+      }
   /api/v1/admin/prayers/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get: { <<: *admin, tags: [Admin], summary: Карточка молитвы }

@@ -20,6 +20,7 @@ const templates = require("../../services/email-template-service");
 const audit = require("../../services/audit-service");
 
 const router = express.Router();
+const prayerImportJson = express.json({ limit: "4mb" });
 const actorContext = (req) => ({ ...req.actor, requestId: req.id });
 router.use(
   noStore,
@@ -186,6 +187,15 @@ router.post(
       .status(201)
       .json(success(req, await prayers.createPrayer(req.body, req.actor))),
   ),
+);
+router.post(
+  "/prayers/import",
+  authorize("content.catalog.manage"),
+  prayerImportJson,
+  asyncHandler(async (req, res) => {
+    const items = await prayers.importPrayers(req.body, req.actor);
+    res.status(201).json(success(req, { imported: items.length }));
+  }),
 );
 router.patch(
   "/prayers/:id",
