@@ -217,7 +217,7 @@ router.post(
     const action = string(req.body.action, "action", {
       required: true,
       max: 20,
-      pattern: /^(submit|publish)$/,
+      pattern: /^(submit|publish|archive|restore)$/,
     });
     const items = await workflow.transitionEntities(
       "PRAYER_TEXT",

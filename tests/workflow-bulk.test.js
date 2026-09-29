@@ -65,6 +65,74 @@ test("bulk workflow changes selected prayers in one transaction", async () => {
   }
 });
 
+test("bulk workflow archives and restores selected prayers", async () => {
+  const original = {
+    transaction: repo.transaction,
+    findUnique: repo.findUnique,
+    update: repo.update,
+    create: repo.create,
+    recordDomainEvent: outbox.recordDomainEvent,
+  };
+  const tx = { name: "bulk-archive-transaction" };
+  const statuses = new Map([
+    ["1", "PUBLISHED"],
+    ["2", "PUBLISHED"],
+  ]);
+  try {
+    repo.transaction = async (work) => work(tx);
+    repo.findUnique = async (model, args, client) => {
+      assert.equal(client, tx);
+      assert.equal(model, "prayerText");
+      return {
+        id: args.where.id,
+        categoryId: 9n,
+        status: statuses.get(String(args.where.id)),
+      };
+    };
+    repo.update = async (model, args, client) => {
+      assert.equal(client, tx);
+      assert.equal(model, "prayerText");
+      statuses.set(String(args.where.id), args.data.status);
+      return { id: args.where.id, ...args.data };
+    };
+    repo.create = async (_model, args, client) => {
+      assert.equal(client, tx);
+      return args.data;
+    };
+    outbox.recordDomainEvent = async (client) => {
+      assert.equal(client, tx);
+    };
+
+    const actor = {
+      userId: 7n,
+      permissions: new Set(["content.publish"]),
+    };
+    const archived = await transitionEntities(
+      "PRAYER_TEXT",
+      [1n, 2n],
+      "archive",
+      null,
+      actor,
+    );
+    assert.ok(archived.every((item) => item.status === "ARCHIVED"));
+
+    const restored = await transitionEntities(
+      "PRAYER_TEXT",
+      [1n, 2n],
+      "restore",
+      null,
+      actor,
+    );
+    assert.ok(restored.every((item) => item.status === "DRAFT"));
+  } finally {
+    repo.transaction = original.transaction;
+    repo.findUnique = original.findUnique;
+    repo.update = original.update;
+    repo.create = original.create;
+    outbox.recordDomainEvent = original.recordDomainEvent;
+  }
+});
+
 test("bulk workflow rejects an empty selection", async () => {
   await assert.rejects(
     () =>

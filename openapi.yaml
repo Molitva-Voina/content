@@ -282,7 +282,7 @@ paths:
       {
         <<: *admin,
         tags: [Admin],
-        summary: Пакетно отправить молитвы на проверку или опубликовать,
+        summary: Пакетно изменить статус выбранных молитв,
         requestBody: *writeBody,
       }
   /api/v1/admin/prayers/{id}:
