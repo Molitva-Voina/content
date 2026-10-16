@@ -437,6 +437,9 @@ async function importPrayers(input, actor) {
   const sourceFilename = string(input.sourceFilename, "sourceFilename", {
     max: 255,
   });
+  const sourceKind = sourceFilename?.toLowerCase().endsWith(".json")
+    ? "json"
+    : "docx";
   if (
     !Array.isArray(input.items) ||
     !input.items.length ||
@@ -486,9 +489,12 @@ async function importPrayers(input, actor) {
         toStatus: prayer.status,
         actorUserId: actor.userId,
         comment: sourceFilename
-          ? `Импортировано из DOCX: ${sourceFilename}`
-          : "Импортировано из DOCX",
-        metadata: { source: "docx", sourceFilename: sourceFilename ?? null },
+          ? `Импортировано из ${sourceKind.toUpperCase()}: ${sourceFilename}`
+          : `Импортировано из ${sourceKind.toUpperCase()}`,
+        metadata: {
+          source: sourceKind,
+          sourceFilename: sourceFilename ?? null,
+        },
       });
       created.push(prayer);
     }
