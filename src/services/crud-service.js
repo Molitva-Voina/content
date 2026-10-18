@@ -116,10 +116,11 @@ async function deleteDraft(model, id, options = {}) {
       options.notFoundCode ?? "CONTENT_NOT_FOUND",
       "Объект не найден",
     );
-  if (current.status !== "DRAFT")
+  const allowedStatuses = options.allowedStatuses ?? ["DRAFT"];
+  if (!allowedStatuses.includes(current.status))
     throw errors.conflict(
       "DELETE_STATE_INVALID",
-      "Удалить можно только черновик",
+      options.invalidStateMessage ?? "Удалить можно только черновик",
     );
   if (options.assert) await options.assert(current);
   if (options.entityType && options.actor) {

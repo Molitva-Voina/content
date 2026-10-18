@@ -365,6 +365,8 @@ async function deletePrayerCategory(categoryId, actor) {
   return deleteDraft("prayerCategory", categoryId, {
     entityType: "PRAYER_CATEGORY",
     actor,
+    allowedStatuses: ["DRAFT", "ARCHIVED"],
+    invalidStateMessage: "Удалить можно только черновик или архивную категорию",
     include: { _count: { select: { prayerTexts: true, children: true } } },
     assert: (current) => {
       if (current._count.prayerTexts)
