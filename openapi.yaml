@@ -103,6 +103,49 @@ paths:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
       { <<: *public, tags: [Prayer catalog], summary: Опубликованная молитва }
+  /api/v1/me/personal-prayers:
+    get:
+      {
+        <<: *admin,
+        tags: [Prayer catalog],
+        summary: Личные молитвы,
+        акафисты и молебны текущего пользователя,
+      }
+    post:
+      {
+        <<: *admin,
+        tags: [Prayer catalog],
+        summary: Добавить текст в личный молитвослов,
+        requestBody: *writeBody,
+        responses:
+          {
+            "201": { $ref: "#/components/responses/Success" },
+            "400": { $ref: "#/components/responses/Error" },
+            "401": { $ref: "#/components/responses/Error" },
+            "422": { $ref: "#/components/responses/Error" },
+          },
+      }
+  /api/v1/me/personal-prayers/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      {
+        <<: *admin,
+        tags: [Prayer catalog],
+        summary: Изменить собственный молитвенный текст,
+        requestBody: *writeBody,
+      }
+    delete:
+      {
+        <<: *admin,
+        tags: [Prayer catalog],
+        summary: Удалить собственный молитвенный текст,
+        responses:
+          {
+            "204": { description: Deleted },
+            "401": { $ref: "#/components/responses/Error" },
+            "404": { $ref: "#/components/responses/Error" },
+          },
+      }
   /api/v1/library/books:
     get: { <<: *public, tags: [Library], summary: Опубликованные книги }
   /api/v1/library/books/{id}:

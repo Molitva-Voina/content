@@ -1,0 +1,15 @@
+model PersonalPrayer {
+  id          BigInt             @id @default(autoincrement()) @db.BigInt
+  ownerUserId BigInt             @map("owner_user_id") @db.BigInt
+  kind        PersonalPrayerKind @default(PRAYER)
+  name        String             @db.VarChar(200)
+  body        String             @db.Text
+  bodyHtml    String?            @map("body_html") @db.Text
+  sortOrder   Int                @default(0) @map("sort_order")
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([ownerUserId, kind, sortOrder, createdAt], map: "idx_content_personal_prayers_owner")
+  @@map("personal_prayers")
+  @@schema("content")
+}

@@ -67,3 +67,12 @@ enum WorkflowAction {
   @@map("workflow_action")
   @@schema("content")
 }
+
+enum PersonalPrayerKind {
+  PRAYER   @map("prayer")
+  AKATHIST @map("akathist")
+  MOLEBEN  @map("moleben")
+
+  @@map("personal_prayer_kind")
+  @@schema("content")
+}

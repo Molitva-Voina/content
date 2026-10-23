@@ -10,6 +10,7 @@ const {
   optionalAuthenticate,
 } = require("../../middleware/authenticate");
 const prayers = require("../../services/prayer-catalog-service");
+const personalPrayers = require("../../services/personal-prayer-service");
 const library = require("../../services/library-service");
 const cms = require("../../services/cms-service");
 const landingCms = require("../../services/landing-cms-service");
@@ -129,6 +130,53 @@ router.get(
   asyncHandler(async (req, res) =>
     res.json(success(req, await prayers.getPublishedPrayer(id(req.params.id)))),
   ),
+);
+
+router.get(
+  "/me/personal-prayers",
+  noStore,
+  authenticate,
+  asyncHandler(async (req, res) =>
+    res.json(success(req, await personalPrayers.list(req.actor.userId))),
+  ),
+);
+router.post(
+  "/me/personal-prayers",
+  noStore,
+  authenticate,
+  asyncHandler(async (req, res) =>
+    res
+      .status(201)
+      .json(
+        success(req, await personalPrayers.create(req.body, req.actor.userId)),
+      ),
+  ),
+);
+router.patch(
+  "/me/personal-prayers/:id",
+  noStore,
+  authenticate,
+  asyncHandler(async (req, res) =>
+    res.json(
+      success(
+        req,
+        await personalPrayers.update(
+          id(req.params.id),
+          req.body,
+          req.actor.userId,
+        ),
+      ),
+    ),
+  ),
+);
+router.delete(
+  "/me/personal-prayers/:id",
+  noStore,
+  authenticate,
+  asyncHandler(async (req, res) => {
+    await personalPrayers.remove(id(req.params.id), req.actor.userId);
+    res.status(204).end();
+  }),
 );
 
 router.get(
