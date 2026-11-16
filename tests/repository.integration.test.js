@@ -84,18 +84,22 @@ test(
 );
 
 test(
-  "repository: database rejects a new contact request without user_id",
+  "repository: database accepts a landing contact request without user_id",
   { skip: !enabled },
   async () => {
     process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
     const { PrismaClient } = require("@prisma/client");
     const prisma = new PrismaClient();
     try {
-      await assert.rejects(prisma.$executeRaw`
-      INSERT INTO content.contact_requests (name, email, message, source)
-      VALUES ('v2 invariant test', 'v2-invariant@example.org', 'must be rejected', 'integration-test')
-    `);
+      const inserted = await prisma.$executeRaw`
+      INSERT INTO content.contact_requests (name, occupation, email, message, source)
+      VALUES ('php parity test', 'Тестировщик', 'php-parity@example.org', 'anonymous request', 'integration-test')
+    `;
+      assert.equal(inserted, 1);
     } finally {
+      await prisma.contactRequest.deleteMany({
+        where: { email: "php-parity@example.org" },
+      });
       await prisma.$disconnect();
     }
   },

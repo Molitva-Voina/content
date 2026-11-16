@@ -16,7 +16,9 @@ const cms = require("../../services/cms-service");
 const landingCms = require("../../services/landing-cms-service");
 const legal = require("../../services/legal-document-service");
 const channels = require("../../services/contact-channel-service");
+const occupations = require("../../services/occupation-service");
 const requests = require("../../services/contact-request-service");
+const settings = require("../../config/settings");
 
 const router = express.Router();
 router.use((req, res, next) =>
@@ -132,52 +134,57 @@ router.get(
   ),
 );
 
-router.get(
-  "/me/personal-prayers",
-  noStore,
-  authenticate,
-  asyncHandler(async (req, res) =>
-    res.json(success(req, await personalPrayers.list(req.actor.userId))),
-  ),
-);
-router.post(
-  "/me/personal-prayers",
-  noStore,
-  authenticate,
-  asyncHandler(async (req, res) =>
-    res
-      .status(201)
-      .json(
-        success(req, await personalPrayers.create(req.body, req.actor.userId)),
-      ),
-  ),
-);
-router.patch(
-  "/me/personal-prayers/:id",
-  noStore,
-  authenticate,
-  asyncHandler(async (req, res) =>
-    res.json(
-      success(
-        req,
-        await personalPrayers.update(
-          id(req.params.id),
-          req.body,
-          req.actor.userId,
+if (settings.features.personalPrayers) {
+  router.get(
+    "/me/personal-prayers",
+    noStore,
+    authenticate,
+    asyncHandler(async (req, res) =>
+      res.json(success(req, await personalPrayers.list(req.actor.userId))),
+    ),
+  );
+  router.post(
+    "/me/personal-prayers",
+    noStore,
+    authenticate,
+    asyncHandler(async (req, res) =>
+      res
+        .status(201)
+        .json(
+          success(
+            req,
+            await personalPrayers.create(req.body, req.actor.userId),
+          ),
+        ),
+    ),
+  );
+  router.patch(
+    "/me/personal-prayers/:id",
+    noStore,
+    authenticate,
+    asyncHandler(async (req, res) =>
+      res.json(
+        success(
+          req,
+          await personalPrayers.update(
+            id(req.params.id),
+            req.body,
+            req.actor.userId,
+          ),
         ),
       ),
     ),
-  ),
-);
-router.delete(
-  "/me/personal-prayers/:id",
-  noStore,
-  authenticate,
-  asyncHandler(async (req, res) => {
-    await personalPrayers.remove(id(req.params.id), req.actor.userId);
-    res.status(204).end();
-  }),
-);
+  );
+  router.delete(
+    "/me/personal-prayers/:id",
+    noStore,
+    authenticate,
+    asyncHandler(async (req, res) => {
+      await personalPrayers.remove(id(req.params.id), req.actor.userId);
+      res.status(204).end();
+    }),
+  );
+}
 
 router.get(
   "/library/books",
@@ -321,6 +328,14 @@ router.get(
 );
 
 router.get(
+  "/occupations",
+  publicCache(300),
+  asyncHandler(async (req, res) => {
+    assertQuery(req.query);
+    res.json(success(req, await occupations.listPublicOccupations()));
+  }),
+);
+router.get(
   "/contact-channels",
   publicCache(60),
   asyncHandler(async (req, res) => {
@@ -331,15 +346,15 @@ router.get(
 router.post(
   "/contact-requests",
   noStore,
-  authenticate,
+  optionalAuthenticate,
   rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 5,
-    key: (req) => `${req.actor.userId}:${req.ip}`,
+    key: (req) => `${req.actor?.userId ?? "anonymous"}:${req.ip}`,
   }),
   asyncHandler(async (req, res) => {
     const result = await requests.createContactRequest(req.body, {
-      actor: req.actor,
+      actor: req.actor ?? null,
       ip: req.ip,
       idempotencyKey: req.get("idempotency-key"),
     });

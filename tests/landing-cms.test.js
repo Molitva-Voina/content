@@ -7,6 +7,8 @@ const {
   validateLandingDocument,
   validateSeo,
   migrateLegacyDocument,
+  defaultLegacyContent,
+  ensureLegacyLandingContent,
 } = require("../src/services/landing-document");
 const landingCms = require("../src/services/landing-cms-service");
 const { changedSectionIds } = landingCms;
@@ -19,6 +21,20 @@ const validDocument = () => ({
     theme: "default",
     headerVariant: "default",
     footerVariant: "default",
+  },
+  content: {
+    ...defaultLegacyContent(),
+    header: {
+      ...defaultLegacyContent().header,
+      brand: "Молитва Воина",
+    },
+    hero: {
+      ...defaultLegacyContent().hero,
+      title: "Молитва Воина",
+      subtitle: "",
+      backgroundAssetId: "125",
+      actions: [],
+    },
   },
   sections: [
     {
@@ -54,6 +70,53 @@ test("landing schema validates allowlisted components and collects asset IDs", (
   const result = validateLandingDocument(validDocument());
   assert.equal(result.valid, true);
   assert.deepEqual(result.assetIds, ["125"]);
+});
+
+test("landing schema requires the fixed PHP landing content keys", () => {
+  const document = validDocument();
+  delete document.content.contacts;
+  document.content.arbitrary = {};
+  const result = validateLandingDocument(document);
+  assert.equal(result.valid, false);
+  assert.match(
+    result.errors.map((error) => error.field).join("\n"),
+    /content\.contacts|content\.arbitrary/,
+  );
+});
+
+test("landing schema rejects missing and arbitrary nested fields", () => {
+  const document = validDocument();
+  delete document.content.about.body;
+  document.content.hero.phpOnly = true;
+  document.content.features.items.push({
+    id: "feature-one",
+    title: "Соборная молитва",
+    body: "Молитесь вместе",
+    arbitrary: "forbidden",
+  });
+  const result = validateLandingDocument(document);
+  assert.equal(result.valid, false);
+  assert.match(
+    result.errors.map((error) => error.field).join("\n"),
+    /content\.about\.body|content\.hero\.phpOnly|features\.items\[0\]\.arbitrary/,
+  );
+});
+
+test("partial landing migration recursively fills defaults without replacing values", () => {
+  const partial = {
+    schemaVersion: 2,
+    settings: { theme: "legacy" },
+    content: {
+      hero: { title: "Сохранённый заголовок" },
+      contacts: { body: "Сохранённый текст" },
+    },
+    sections: [],
+  };
+  const migrated = ensureLegacyLandingContent(partial);
+  assert.equal(migrated.content.hero.title, "Сохранённый заголовок");
+  assert.equal(migrated.content.contacts.body, "Сохранённый текст");
+  assert.equal(migrated.content.contacts.showContactChannels, true);
+  assert.ok(migrated.content.footer.navigation);
 });
 
 test("landing schema rejects DOM-unsafe content, data URLs and arbitrary APIs", () => {

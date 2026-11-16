@@ -69,6 +69,7 @@ app.use((req, _res, next) => {
   if (
     ["POST", "PUT", "PATCH", "DELETE"].includes(req.method) &&
     Number(req.get("content-length") ?? 0) > 0 &&
+    req.path !== "/api/v1/admin/prayers/import" &&
     !req.is("application/json")
   ) {
     const error = new Error("Content-Type must be application/json");

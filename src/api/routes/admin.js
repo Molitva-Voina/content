@@ -9,18 +9,20 @@ const { authorize, authorizeAny } = require("../../middleware/authorize");
 const { noStore } = require("../../middleware/cache");
 const rateLimit = require("../../middleware/rate-limit");
 const prayers = require("../../services/prayer-catalog-service");
+const prayerFiles = require("../../services/prayer-file-import-service");
 const workflow = require("../../services/workflow-service");
 const library = require("../../services/library-service");
 const cms = require("../../services/cms-service");
 const landingCms = require("../../services/landing-cms-service");
 const legal = require("../../services/legal-document-service");
 const channels = require("../../services/contact-channel-service");
+const occupations = require("../../services/occupation-service");
 const requests = require("../../services/contact-request-service");
 const templates = require("../../services/email-template-service");
 const audit = require("../../services/audit-service");
 
 const router = express.Router();
-const prayerImportJson = express.json({ limit: "4mb" });
+const prayerImportFile = express.raw({ type: () => true, limit: "16mb" });
 const actorContext = (req) => ({ ...req.actor, requestId: req.id });
 router.use(
   noStore,
@@ -191,10 +193,71 @@ router.post(
 router.post(
   "/prayers/import",
   authorize("content.catalog.manage"),
-  prayerImportJson,
+  prayerImportFile,
   asyncHandler(async (req, res) => {
-    const items = await prayers.importPrayers(req.body, req.actor);
-    res.status(201).json(success(req, { imported: items.length }));
+    assertQuery(req.query, [
+      "sourceFilename",
+      "sourceKey",
+      "mode",
+      "publicationPolicy",
+      "dryRun",
+    ]);
+    if (
+      req.query.dryRun !== undefined &&
+      !["true", "false"].includes(String(req.query.dryRun))
+    )
+      throw errors.badRequest(
+        "VALIDATION_FAILED",
+        "dryRun должен быть true или false",
+      );
+    const result = await prayerFiles.importFile(
+      req.body,
+      {
+        declaredMime: req
+          .get("content-type")
+          ?.split(";", 1)[0]
+          .trim()
+          .toLowerCase(),
+        sourceFilename: req.query.sourceFilename,
+        sourceKey: req.query.sourceKey,
+        mode: req.query.mode,
+        publicationPolicy: req.query.publicationPolicy,
+        dryRun: String(req.query.dryRun) === "true",
+        idempotencyKey: req.get("idempotency-key"),
+      },
+      req.actor,
+    );
+    res.status(result.replay ? 200 : 201).json(success(req, result));
+  }),
+);
+router.get(
+  "/prayer-import-runs",
+  authorize("content.catalog.manage"),
+  asyncHandler(async (req, res) => {
+    const pagination = parseQuery(req.query, {
+      filters: ["status", "sourceKey", "dryRun"],
+      sorts: ["createdAt"],
+      defaultSort: "createdAt",
+      defaultOrder: "desc",
+    });
+    sendList(
+      req,
+      res,
+      await prayers.listPrayerImportRuns(req.query, pagination),
+      pagination,
+    );
+  }),
+);
+router.get(
+  "/prayer-import-runs/:runId",
+  authorize("content.catalog.manage"),
+  asyncHandler(async (req, res) => {
+    const runId = string(req.params.runId, "runId", {
+      required: true,
+      pattern:
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    });
+    res.json(success(req, await prayers.getPrayerImportRun(runId)));
   }),
 );
 router.post(
@@ -883,6 +946,43 @@ router.post(
       success(
         req,
         await requests.transitionContactRequest(
+          id(req.params.id),
+          req.body,
+          req.actor,
+        ),
+      ),
+    ),
+  ),
+);
+
+// Occupations
+router.get(
+  "/occupations",
+  authorize("content.contacts.manage"),
+  asyncHandler(async (req, res) => {
+    assertQuery(req.query);
+    res.json(success(req, await occupations.listAdminOccupations()));
+  }),
+);
+router.post(
+  "/occupations",
+  authorize("content.contacts.manage"),
+  asyncHandler(async (req, res) =>
+    res
+      .status(201)
+      .json(
+        success(req, await occupations.createOccupation(req.body, req.actor)),
+      ),
+  ),
+);
+router.patch(
+  "/occupations/:id",
+  authorize("content.contacts.manage"),
+  asyncHandler(async (req, res) =>
+    res.json(
+      success(
+        req,
+        await occupations.updateOccupation(
           id(req.params.id),
           req.body,
           req.actor,

@@ -137,7 +137,7 @@ async function getSeoDomain(domainId) {
   return result;
 }
 
-function createSeoDomain(input, actor) {
+async function createSeoDomain(input, actor) {
   only(input, [
     "domainName",
     "countryCode",
@@ -145,28 +145,43 @@ function createSeoDomain(input, actor) {
     "cityName",
     "robotsTxtAllow",
   ]);
-  return repo.create("seoDomain", {
-    data: {
-      domainName: normalizeDomain(input.domainName),
-      countryCode:
-        input.countryCode == null
-          ? null
-          : string(input.countryCode, "countryCode", {
-              pattern: /^[A-Za-z]{2}$/,
-              max: 2,
-            }).toUpperCase(),
-      regionName: string(input.regionName, "regionName", {
-        max: 150,
-        nullable: true,
-      }),
-      cityName: string(input.cityName, "cityName", {
-        max: 150,
-        nullable: true,
-      }),
-      robotsTxtAllow: boolean(input.robotsTxtAllow, "robotsTxtAllow") ?? false,
-      createdByUserId: actor.userId,
-    },
+  const domainName = normalizeDomain(input.domainName);
+  const existing = await repo.findFirst("seoDomain", {
+    where: { domainName: { equals: domainName, mode: "insensitive" } },
   });
+  if (existing) return existing;
+  try {
+    return await repo.create("seoDomain", {
+      data: {
+        domainName,
+        countryCode:
+          input.countryCode == null
+            ? null
+            : string(input.countryCode, "countryCode", {
+                pattern: /^[A-Za-z]{2}$/,
+                max: 2,
+              }).toUpperCase(),
+        regionName: string(input.regionName, "regionName", {
+          max: 150,
+          nullable: true,
+        }),
+        cityName: string(input.cityName, "cityName", {
+          max: 150,
+          nullable: true,
+        }),
+        robotsTxtAllow:
+          boolean(input.robotsTxtAllow, "robotsTxtAllow") ?? false,
+        createdByUserId: actor.userId,
+      },
+    });
+  } catch (error) {
+    if (error?.code !== "P2002") throw error;
+    const concurrent = await repo.findFirst("seoDomain", {
+      where: { domainName: { equals: domainName, mode: "insensitive" } },
+    });
+    if (concurrent) return concurrent;
+    throw error;
+  }
 }
 
 function updateSeoDomain(domainId, input, actor) {

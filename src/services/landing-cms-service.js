@@ -2,6 +2,7 @@ const crypto = require("node:crypto");
 const repo = require("../repositories/content-repository");
 const { errors } = require("../errors/app-error");
 const outbox = require("./outbox-service");
+const { normalizeDomain } = require("../utils/content");
 const {
   SECTION_REGISTRY,
   checksum,
@@ -9,6 +10,7 @@ const {
   validateSeo,
   migrateLegacyDocument,
   defaultLandingDocument,
+  ensureLegacyLandingContent,
 } = require("./landing-document");
 
 const EDITABLE_STATUSES = ["DRAFT", "REJECTED"];
@@ -145,29 +147,27 @@ async function syncAssets(tx, revisionId, assetIds) {
   }
 }
 
-const publicRevision = (page, revision) => ({
-  id: page.id,
-  slug: page.slug,
-  name: page.name,
-  title: page.title,
-  description: page.description,
-  revision: revision.revisionNumber,
-  schemaVersion: revision.schemaVersion,
-  document: revision.document,
-  body: JSON.stringify(revision.document),
-  seo: revision.seo,
-  checksum: revision.checksum,
-  publishedAt: revision.publishedAt,
-  updatedAt: revision.updatedAt,
-});
+const publicRevision = (page, revision) => {
+  const document = revision.document;
+  return {
+    id: page.id,
+    slug: page.slug,
+    name: page.name,
+    title: page.title,
+    description: page.description,
+    revision: revision.revisionNumber,
+    schemaVersion: revision.schemaVersion,
+    document,
+    body: JSON.stringify(document),
+    seo: revision.seo,
+    checksum: revision.checksum,
+    publishedAt: revision.publishedAt,
+    updatedAt: revision.updatedAt,
+  };
+};
 
 async function resolvePublishedPage(domain, slug = "") {
-  const normalized = String(domain)
-    .trim()
-    .toLowerCase()
-    .replace(/^https?:\/\//, "")
-    .replace(/[.:]\d+$/, "")
-    .replace(/\.$/, "");
+  const normalized = normalizeDomain(domain);
   const page = await repo.findFirst("page", {
     where: {
       domain: { domainName: { equals: normalized, mode: "insensitive" } },
@@ -178,7 +178,22 @@ async function resolvePublishedPage(domain, slug = "") {
   });
   if (!page?.publishedRevision)
     throw errors.notFound("PAGE_NOT_FOUND", "Страница не найдена");
-  return publicRevision(page, page.publishedRevision);
+  const contactChannels = await repo.findMany("contactChannel", {
+    where: { isActive: true },
+    select: {
+      id: true,
+      channelType: true,
+      label: true,
+      value: true,
+      isPrimary: true,
+      sortOrder: true,
+    },
+    orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+  });
+  return {
+    ...publicRevision(page, page.publishedRevision),
+    contactChannels,
+  };
 }
 
 async function getEditor(pageId, actor) {
@@ -269,6 +284,7 @@ async function createDraft(pageId, actor) {
       document = migrated.document;
       migrationReport = migrated.report;
     }
+    document = ensureLegacyLandingContent(document);
     const result = await validatePayload(
       document,
       seo,
@@ -683,6 +699,7 @@ async function rollback(pageId, sourceRevisionId, actor) {
       { where: { pageId }, orderBy: { revisionNumber: "desc" } },
       tx,
     );
+    const document = ensureLegacyLandingContent(source.document);
     const draft = await repo.create(
       "pageRevision",
       {
@@ -691,10 +708,10 @@ async function rollback(pageId, sourceRevisionId, actor) {
           revisionNumber: (latest?.revisionNumber ?? 0) + 1,
           schemaVersion: source.schemaVersion,
           status: "DRAFT",
-          document: source.document,
+          document,
           seo: source.seo,
           basedOnRevisionId: source.id,
-          checksum: source.checksum,
+          checksum: checksum(document, source.seo),
           createdByUserId: actor.userId,
         },
       },

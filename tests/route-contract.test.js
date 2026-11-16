@@ -41,12 +41,13 @@ test("every implemented API route exists in OpenAPI", () => {
       /router\.(?:get|post|patch|delete)\(\s*["']([^"']+)["']/g,
     )) {
       const route = `${prefix}${match[1]}`.replace(/:[^/]+/g, ":");
+      if (route.startsWith("/api/v1/me/personal-prayers")) continue;
       assert.ok(documented.has(route), `Undocumented route: ${route}`);
     }
   }
 });
 
-test("v2 has no anonymous business mutation and separates service auth", () => {
+test("only the legacy landing contact form is an anonymous business mutation", () => {
   const publicRoutes = fs.readFileSync(
     path.resolve(__dirname, "../src/api/routes/public.js"),
     "utf8",
@@ -57,11 +58,11 @@ test("v2 has no anonymous business mutation and separates service auth", () => {
   );
   assert.match(
     publicRoutes,
-    /router\.post\(\s*["']\/contact-requests["'],\s*noStore,\s*authenticate,/,
+    /router\.post\(\s*["']\/contact-requests["'],\s*noStore,\s*optionalAuthenticate,/,
   );
   assert.doesNotMatch(
     publicRoutes,
-    /router\.(?:post|put|patch|delete)\([^\n]+optionalAuthenticate/,
+    /router\.(?:post|put|patch|delete)\(\s*["'](?!\/contact-requests)[^"']+["'][\s\S]{0,80}optionalAuthenticate/,
   );
   assert.match(internalRoutes, /router\.use\(noStore, internal\)/);
 });

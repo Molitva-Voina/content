@@ -33,6 +33,7 @@ const repo = {
   findUnique: (model, args, client) => delegate(model, client).findUnique(args),
   count: (model, args, client) => delegate(model, client).count(args),
   create: (model, args, client) => delegate(model, client).create(args),
+  upsert: (model, args, client) => delegate(model, client).upsert(args),
   update: (model, args, client) => delegate(model, client).update(args),
   updateMany: (model, args, client) => delegate(model, client).updateMany(args),
   lockById: async (model, id, client = prisma) => {

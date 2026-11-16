@@ -6,11 +6,14 @@ const { assertAssignableUser } = require("../integrations/identity-client");
 const outbox = require("./outbox-service");
 const { only, string, id, enumValue, date } = require("../utils/validation");
 const { hash, plainText } = require("../utils/content");
+const occupations = require("./occupation-service");
 
 const publicFields = {
   id: true,
   status: true,
   name: true,
+  occupationId: true,
+  occupation: true,
   topic: true,
   email: true,
   phone: true,
@@ -25,15 +28,17 @@ const publicFields = {
 const normalizePhone = (value, field) => {
   const parsed = string(value, field, { max: 50, nullable: true });
   if (!parsed) return parsed;
-  const normalized = parsed.replace(/[^\d+]/g, "");
-  if (!/^\+?[1-9]\d{6,14}$/.test(normalized))
-    throw errors.unprocessable("PHONE_INVALID", `Некорректный ${field}`);
-  return normalized.startsWith("+") ? normalized : `+${normalized}`;
+  // Legacy Landing::submitSendRequest only removed non-digits. Keep that
+  // business behaviour: phone fields are optional contact hints, not an
+  // account identity which may reject the whole request.
+  return parsed.replace(/\D/g, "");
 };
 
 function requestInput(input) {
   only(input, [
     "name",
+    "occupationId",
+    "occupation",
     "topic",
     "email",
     "phone",
@@ -60,6 +65,22 @@ function requestInput(input) {
       "CONTACT_TEXT_INVALID",
       "Имя и сообщение не могут состоять из HTML",
     );
+  const occupationId = id(input.occupationId, "occupationId", false);
+  const occupation =
+    input.occupation === undefined
+      ? undefined
+      : occupations.normalizeOccupationName(
+          string(input.occupation, "occupation", {
+            required: true,
+            max: 200,
+          }),
+        );
+  if ((!occupationId && !occupation) || (occupationId && occupation))
+    throw errors.unprocessable(
+      "OCCUPATION_REQUIRED",
+      "Укажите occupationId либо новый род деятельности",
+      [{ field: occupationId ? "occupation" : "occupationId" }],
+    );
   return {
     data: {
       name,
@@ -69,23 +90,21 @@ function requestInput(input) {
       email,
       phone: normalizePhone(input.phone, "phone"),
       whatsapp: normalizePhone(input.whatsapp, "whatsapp"),
-      telegram: string(input.telegram, "telegram", {
-        max: 100,
-        nullable: true,
-        pattern: /^@?[A-Za-z0-9_]{5,32}$/,
-      }),
+      telegram: plainText(
+        string(input.telegram, "telegram", { max: 100, nullable: true }),
+      ),
       message,
       source: string(input.source ?? "web", "source", {
         max: 32,
         pattern: /^[a-z0-9_-]+$/,
       }),
     },
+    occupation: { occupationId, occupation },
     captchaToken: input.captchaToken,
   };
 }
 
 async function createContactRequest(input, context) {
-  if (!context?.actor?.userId) throw errors.unauthorized();
   if (
     input &&
     typeof input === "object" &&
@@ -106,7 +125,9 @@ async function createContactRequest(input, context) {
   const keyHash = hash(context.idempotencyKey);
   const requestHash = hash({
     ...parsed.data,
-    userId: context.actor.userId.toString(),
+    occupationId: parsed.occupation.occupationId?.toString() ?? null,
+    occupation: parsed.occupation.occupation ?? null,
+    userId: context.actor?.userId?.toString() ?? null,
   });
   const existing = await repo.findUnique("idempotencyRecord", {
     where: { scope_keyHash: { scope: "contact-request", keyHash } },
@@ -127,9 +148,20 @@ async function createContactRequest(input, context) {
   try {
     result = await repo.transaction(
       async (tx) => {
+        const occupation = await occupations.resolveContactOccupation(
+          parsed.occupation,
+          context.actor,
+          tx,
+        );
         const created = await repo.create(
           "contactRequest",
-          { data: { ...parsed.data, userId: context.actor.userId } },
+          {
+            data: {
+              ...parsed.data,
+              ...occupation,
+              userId: context.actor?.userId ?? null,
+            },
+          },
           tx,
         );
         await repo.create(
@@ -139,7 +171,7 @@ async function createContactRequest(input, context) {
               contactRequestId: created.id,
               fromStatus: null,
               toStatus: "NEW",
-              actorUserId: context.actor.userId,
+              actorUserId: context.actor?.userId ?? null,
               note: null,
               metadata: { source: parsed.data.source },
             },

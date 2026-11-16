@@ -76,6 +76,9 @@ const identityBaseUrl = resolveBaseUrl({
 });
 
 module.exports = {
+  features: {
+    personalPrayers: bool(process.env.FEATURE_PERSONAL_PRAYERS_ENABLED, false),
+  },
   deployment: {
     docker: bool(process.env.DOCKER),
     dockerRaw: process.env.DOCKER,

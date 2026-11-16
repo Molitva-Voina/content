@@ -1,0 +1,17 @@
+model Occupation {
+  id              BigInt   @id @default(autoincrement()) @db.BigInt
+  name            String   @db.VarChar(200)
+  normalizedName  String   @unique(map: "uq_content_occupations_normalized_name") @map("normalized_name") @db.VarChar(200)
+  isActive        Boolean  @default(true) @map("is_active")
+  sortOrder       Int      @default(0) @map("sort_order")
+  createdByUserId BigInt?  @map("created_by_user_id") @db.BigInt
+  updatedByUserId BigInt?  @map("updated_by_user_id") @db.BigInt
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  contactRequests ContactRequest[]
+
+  @@index([isActive, sortOrder, id], map: "idx_content_occupations_public")
+  @@map("occupations")
+  @@schema("content")
+}

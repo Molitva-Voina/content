@@ -1,0 +1,16 @@
+model LandingDocumentMigration {
+  id               BigInt   @id @default(autoincrement()) @db.BigInt
+  pageId           BigInt   @map("page_id") @db.BigInt
+  sourceRevisionId BigInt   @map("source_revision_id") @db.BigInt
+  targetRevisionId BigInt   @unique(map: "uq_content_landing_migration_target") @map("target_revision_id") @db.BigInt
+  sourceChecksum   String   @map("source_checksum") @db.Char(64)
+  targetChecksum   String   @map("target_checksum") @db.Char(64)
+  migrationVersion String   @default("v3") @map("migration_version") @db.VarChar(20)
+  originalDocument Json     @map("original_document") @db.JsonB
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([sourceRevisionId, migrationVersion], map: "uq_content_landing_migration_source_version")
+  @@index([pageId, createdAt(sort: Desc)], map: "idx_content_landing_migration_page")
+  @@map("landing_document_migrations")
+  @@schema("content")
+}

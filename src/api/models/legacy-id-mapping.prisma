@@ -1,0 +1,19 @@
+model LegacyIdMapping {
+  id             BigInt   @id @default(autoincrement()) @db.BigInt
+  sourceSystem   String   @map("source_system") @db.VarChar(50)
+  sourceEntity   String   @map("source_entity") @db.VarChar(100)
+  legacyId       String   @map("legacy_id") @db.VarChar(200)
+  targetService  String   @map("target_service") @db.VarChar(50)
+  targetEntity   String   @map("target_entity") @db.VarChar(100)
+  targetId       String   @map("target_id") @db.VarChar(200)
+  sourceChecksum String?  @map("source_checksum") @db.Char(64)
+  metadata       Json     @default("{}") @db.JsonB
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([sourceSystem, sourceEntity, legacyId, targetService], map: "uq_content_legacy_id_mapping_source")
+  @@unique([targetService, targetEntity, targetId, sourceSystem], map: "uq_content_legacy_id_mapping_target")
+  @@index([sourceChecksum], map: "idx_content_legacy_id_mapping_checksum")
+  @@map("legacy_id_mappings")
+  @@schema("content")
+}

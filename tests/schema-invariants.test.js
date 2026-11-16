@@ -55,15 +55,39 @@ test("readiness checks Prisma migrations in the Content schema", () => {
   assert.doesNotMatch(repository, /FROM public\._prisma_migrations/);
 });
 
-test("v2 database migration rejects new anonymous contact requests without deleting legacy rows", () => {
-  const migration = fs.readFileSync(
+test("PHP parity migration safely restores anonymous landing contact requests", () => {
+  const restrictiveMigration = fs.readFileSync(
     path.resolve(
       __dirname,
       "../src/api/models/migrations/0003_contact_request_user_required/migration.sql",
     ),
     "utf8",
   );
-  assert.match(migration, /CHECK \(user_id IS NOT NULL\) NOT VALID/i);
-  assert.doesNotMatch(migration, /DELETE\s+FROM\s+content\.contact_requests/i);
-  assert.doesNotMatch(migration, /identity\.(users?|accounts?)/i);
+  const parityMigration = fs.readFileSync(
+    path.resolve(
+      __dirname,
+      "../src/api/models/migrations/0012_php_backend_parity/migration.sql",
+    ),
+    "utf8",
+  );
+  assert.match(
+    restrictiveMigration,
+    /CHECK \(user_id IS NOT NULL\) NOT VALID/i,
+  );
+  assert.match(
+    parityMigration,
+    /DROP CONSTRAINT IF EXISTS contact_requests_user_id_required/i,
+  );
+  assert.doesNotMatch(
+    parityMigration,
+    /DELETE\s+FROM\s+content\.contact_requests/i,
+  );
+  assert.doesNotMatch(parityMigration, /identity\.(users?|accounts?)/i);
+  assert.match(parityMigration, /CREATE TABLE content\.occupations/i);
+  assert.match(parityMigration, /ALTER COLUMN occupation SET NOT NULL/i);
+  assert.match(parityMigration, /тестовая категория/i);
+  assert.doesNotMatch(
+    parityMigration,
+    /CREATE UNIQUE INDEX uq_content_seo_domains_domain_name_normalized/i,
+  );
 });

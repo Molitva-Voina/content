@@ -104,15 +104,27 @@ test("presented invalid credentials never downgrade to anonymous", async () =>
     assert.equal((await blockedClaims.json()).error.code, "AUTH_INVALID");
   }));
 
-test("anonymous contact mutation stops at auth and private responses are not cached", async () =>
+test("personal prayers are absent from the default runtime and public OpenAPI", async () =>
+  withServer(async (base) => {
+    const response = await fetch(`${base}/api/v1/me/personal-prayers`);
+    assert.equal(response.status, 404);
+    assert.equal((await response.json()).error.code, "RESOURCE_NOT_FOUND");
+    const specification = require("node:fs").readFileSync(
+      "openapi.yaml",
+      "utf8",
+    );
+    assert.doesNotMatch(specification, /^  \/api\/v1\/me\/personal-prayers/m);
+  }));
+
+test("anonymous contact mutation reaches validation and private responses are not cached", async () =>
   withServer(async (base) => {
     const anonymous = await fetch(`${base}/api/v1/contact-requests`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: "{}",
     });
-    assert.equal(anonymous.status, 401);
-    assert.equal((await anonymous.json()).error.code, "AUTH_REQUIRED");
+    assert.equal(anonymous.status, 400);
+    assert.equal((await anonymous.json()).error.code, "VALIDATION_FAILED");
     assert.equal(anonymous.headers.get("cache-control"), "private, no-store");
 
     const invalidBody = await fetch(`${base}/api/v1/contact-requests`, {

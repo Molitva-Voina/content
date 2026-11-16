@@ -103,49 +103,6 @@ paths:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
       { <<: *public, tags: [Prayer catalog], summary: Опубликованная молитва }
-  /api/v1/me/personal-prayers:
-    get:
-      {
-        <<: *admin,
-        tags: [Prayer catalog],
-        summary: Личные молитвы,
-        акафисты и молебны текущего пользователя,
-      }
-    post:
-      {
-        <<: *admin,
-        tags: [Prayer catalog],
-        summary: Добавить текст в личный молитвослов,
-        requestBody: *writeBody,
-        responses:
-          {
-            "201": { $ref: "#/components/responses/Success" },
-            "400": { $ref: "#/components/responses/Error" },
-            "401": { $ref: "#/components/responses/Error" },
-            "422": { $ref: "#/components/responses/Error" },
-          },
-      }
-  /api/v1/me/personal-prayers/{id}:
-    parameters: [{ $ref: "#/components/parameters/Id" }]
-    patch:
-      {
-        <<: *admin,
-        tags: [Prayer catalog],
-        summary: Изменить собственный молитвенный текст,
-        requestBody: *writeBody,
-      }
-    delete:
-      {
-        <<: *admin,
-        tags: [Prayer catalog],
-        summary: Удалить собственный молитвенный текст,
-        responses:
-          {
-            "204": { description: Deleted },
-            "401": { $ref: "#/components/responses/Error" },
-            "404": { $ref: "#/components/responses/Error" },
-          },
-      }
   /api/v1/library/books:
     get: { <<: *public, tags: [Library], summary: Опубликованные книги }
   /api/v1/library/books/{id}:
@@ -213,20 +170,26 @@ paths:
       { <<: *public, tags: [Legal], summary: Конкретная опубликованная версия }
   /api/v1/contact-channels:
     get: { <<: *public, tags: [Contacts], summary: Активные публичные каналы }
+  /api/v1/occupations:
+    get:
+      {
+        <<: *public,
+        tags: [Contacts],
+        summary: Активный справочник рода деятельности,
+      }
   /api/v1/contact-requests:
     post:
       {
         <<: *public,
-        security: [{ bearerAuth: [] }],
+        security: [{}, { bearerAuth: [] }],
         tags: [Contacts],
-        summary: Создать обращение от ACTIVE пользователя,
+        summary: Создать публичное обращение (аккаунт необязателен),
         parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }],
         requestBody: *writeBody,
         responses:
           {
             "202": { $ref: "#/components/responses/Success" },
             "400": { $ref: "#/components/responses/Error" },
-            "401": { $ref: "#/components/responses/Error" },
             "403": { $ref: "#/components/responses/Error" },
             "422": { $ref: "#/components/responses/Error" },
             "429": { $ref: "#/components/responses/Error" },
@@ -309,16 +272,70 @@ paths:
       }
   /api/v1/admin/prayers/import:
     post:
+      <<: *admin
+      tags: [Admin]
+      summary: Атомарно импортировать дерево категорий и молитв из JSON или DOCX
+      description: >-
+        MIME проверяется по содержимому, checksum вычисляется backend. Один файл создаёт один import run;
+        dry-run не изменяет каталог. DOCX использует Heading 1/2 для категорий и Heading 3 для молитв.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+        - {
+            name: sourceFilename,
+            in: query,
+            schema: { type: string, maxLength: 255 },
+          }
+        - {
+            name: sourceKey,
+            in: query,
+            schema: { type: string, maxLength: 200 },
+          }
+        - {
+            name: mode,
+            in: query,
+            schema: { type: string, enum: [create, upsert], default: create },
+          }
+        - {
+            name: publicationPolicy,
+            in: query,
+            schema: { type: string, enum: [DRAFT, PUBLISHED], default: DRAFT },
+          }
+        - { name: dryRun, in: query, schema: { type: boolean, default: false } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+          application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+            schema: { type: string, format: binary }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+  /api/v1/admin/prayer-import-runs:
+    get:
       {
         <<: *admin,
         tags: [Admin],
-        summary: Атомарно импортировать до 200 молитв из подготовленного DOCX,
-        requestBody: *writeBody,
-        responses:
-          {
-            "201": { $ref: "#/components/responses/Success" },
-            "413": { $ref: "#/components/responses/Error" },
-          },
+        summary: Журнал запусков импорта молитв,
+        включая FAILED,
+      }
+  /api/v1/admin/prayer-import-runs/{runId}:
+    parameters:
+      [
+        {
+          name: runId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        },
+      ]
+    get:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Полный отчёт запуска импорта молитв,
       }
   /api/v1/admin/prayers/workflow:
     post:
@@ -579,6 +596,30 @@ paths:
       }
   /api/v1/admin/contact-requests:
     get: { <<: *admin, tags: [Admin], summary: Очередь обращений }
+  /api/v1/admin/occupations:
+    get:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Полный справочник рода деятельности,
+      }
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Создать род деятельности,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/occupations/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Переименовать,
+        отсортировать или отключить род деятельности,
+        requestBody: *writeBody,
+      }
   /api/v1/admin/contact-requests/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get: { <<: *admin, tags: [Admin], summary: Полная карточка обращения }

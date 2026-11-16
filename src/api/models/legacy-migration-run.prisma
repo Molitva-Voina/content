@@ -1,0 +1,20 @@
+model LegacyMigrationRun {
+  id                 String    @id @default(uuid()) @db.Uuid
+  sourceSystem       String    @map("source_system") @db.VarChar(50)
+  sourceFilename     String    @map("source_filename") @db.VarChar(500)
+  sourceChecksum     String    @map("source_checksum") @db.Char(64)
+  uploadsChecksum    String?   @map("uploads_checksum") @db.Char(64)
+  importerVersion    String    @map("importer_version") @db.VarChar(30)
+  mode               String    @db.VarChar(20)
+  status             String    @db.VarChar(20)
+  manifest           Json      @default("{}") @db.JsonB
+  report             Json      @default("{}") @db.JsonB
+  failure            Json?     @db.JsonB
+  startedAt          DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  completedAt        DateTime? @map("completed_at") @db.Timestamptz(6)
+
+  @@index([sourceSystem, sourceChecksum, mode], map: "idx_content_legacy_migration_runs_source")
+  @@index([status, startedAt(sort: Desc)], map: "idx_content_legacy_migration_runs_status")
+  @@map("legacy_migration_runs")
+  @@schema("content")
+}

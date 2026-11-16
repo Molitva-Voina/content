@@ -62,9 +62,224 @@ const SKELETON_VARIANTS = new Set([
   "book-grid",
   "news-cards",
 ]);
+const LEGACY_CONTENT_KEYS = Object.freeze([
+  "header",
+  "hero",
+  "about",
+  "features",
+  "community",
+  "spiritual",
+  "cta",
+  "contacts",
+  "footer",
+]);
+
+const ID_PATTERN = /^[a-z][a-z0-9-]{1,79}$/;
+const HTTP_PATH_PATTERN = /^(?:https:\/\/[^\s]+|\/(?!\/)[^\s]*)$/i;
+
+const CONTENT_SCHEMA = Object.freeze({
+  header: {
+    required: ["brand", "navigation"],
+    fields: {
+      brand: { type: "string", min: 1, max: 120 },
+      logoAssetId: { type: "asset", nullable: true },
+      navigation: { type: "array", max: 20, item: "link" },
+    },
+  },
+  hero: {
+    required: ["title", "subtitle", "backgroundAssetId", "actions"],
+    fields: {
+      title: { type: "string", min: 1, max: 200 },
+      subtitle: { type: "string", min: 0, max: 1000 },
+      backgroundAssetId: { type: "asset", nullable: true },
+      actions: { type: "array", max: 10, item: "link" },
+    },
+  },
+  about: {
+    required: ["title", "body"],
+    fields: {
+      title: { type: "string", min: 1, max: 200 },
+      body: { type: "string", min: 1, max: 20000 },
+      imageAssetId: { type: "asset", nullable: true },
+    },
+  },
+  features: {
+    required: ["title", "items"],
+    fields: {
+      title: { type: "string", min: 1, max: 200 },
+      items: { type: "array", max: 30, item: "feature" },
+    },
+  },
+  community: {
+    required: ["title", "body", "actions"],
+    fields: {
+      title: { type: "string", min: 1, max: 200 },
+      body: { type: "string", min: 1, max: 20000 },
+      imageAssetId: { type: "asset", nullable: true },
+      actions: { type: "array", max: 10, item: "link" },
+    },
+  },
+  spiritual: {
+    required: ["title", "body", "items"],
+    fields: {
+      title: { type: "string", min: 1, max: 200 },
+      body: { type: "string", min: 1, max: 20000 },
+      items: { type: "array", max: 30, item: "feature" },
+    },
+  },
+  cta: {
+    required: ["title", "body", "actions"],
+    fields: {
+      title: { type: "string", min: 1, max: 200 },
+      body: { type: "string", min: 1, max: 5000 },
+      backgroundAssetId: { type: "asset", nullable: true },
+      actions: { type: "array", max: 10, item: "link" },
+    },
+  },
+  contacts: {
+    required: ["title", "body", "showContactChannels"],
+    fields: {
+      title: { type: "string", min: 1, max: 200 },
+      body: { type: "string", min: 0, max: 5000 },
+      showContactChannels: { type: "boolean" },
+    },
+  },
+  footer: {
+    required: ["brand", "copyright", "navigation"],
+    fields: {
+      brand: { type: "string", min: 1, max: 120 },
+      copyright: { type: "string", min: 1, max: 300 },
+      navigation: { type: "array", max: 30, item: "link" },
+    },
+  },
+});
 
 const isObject = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
+const cloneJson = (value) => JSON.parse(JSON.stringify(value));
+
+function validateId(value, field, errors) {
+  if (!ID_PATTERN.test(String(value ?? "")))
+    issue(errors, field, "Некорректный стабильный ID элемента");
+}
+
+function validateAssetId(value, field, errors, assetIds, nullable = false) {
+  if (value === null && nullable) return;
+  if (!/^\d+$/.test(String(value ?? "")) || BigInt(value) < 1n) {
+    issue(errors, field, "assetId должен быть положительным числовым ID");
+    return;
+  }
+  assetIds.add(String(value));
+}
+
+function validateBoundedString(value, field, errors, rule) {
+  if (typeof value !== "string") {
+    issue(errors, field, "Значение должно быть строкой");
+    return;
+  }
+  const length = value.trim().length;
+  if (length < rule.min || value.length > rule.max)
+    issue(
+      errors,
+      field,
+      `Строка должна содержать от ${rule.min} до ${rule.max} символов`,
+    );
+}
+
+function validateContentArrayItem(item, kind, field, errors, assetIds) {
+  if (!isObject(item)) {
+    issue(errors, field, "Элемент должен быть объектом");
+    return;
+  }
+  const schemas = {
+    link: {
+      required: ["id", "label", "href"],
+      fields: {
+        id: { type: "id" },
+        label: { type: "string", min: 1, max: 120 },
+        href: { type: "link" },
+      },
+    },
+    feature: {
+      required: ["id", "title", "body"],
+      fields: {
+        id: { type: "id" },
+        title: { type: "string", min: 1, max: 200 },
+        body: { type: "string", min: 1, max: 5000 },
+        iconAssetId: { type: "asset", nullable: true },
+        href: { type: "link", nullable: true },
+      },
+    },
+  };
+  validateStrictObject(item, schemas[kind], field, errors, assetIds);
+}
+
+function validateStrictObject(value, schema, field, errors, assetIds) {
+  if (!isObject(value)) {
+    issue(errors, field, "Блок должен быть объектом");
+    return;
+  }
+  const allowed = new Set(Object.keys(schema.fields));
+  for (const key of Object.keys(value)) {
+    if (!allowed.has(key))
+      issue(errors, `${field}.${key}`, "Произвольное вложенное поле запрещено");
+  }
+  for (const key of schema.required) {
+    if (!(key in value))
+      issue(errors, `${field}.${key}`, "Обязательное поле отсутствует");
+  }
+  for (const [key, nested] of Object.entries(value)) {
+    const rule = schema.fields[key];
+    if (!rule) continue;
+    const nestedField = `${field}.${key}`;
+    if (nested === null && rule.nullable) continue;
+    if (rule.type === "string")
+      validateBoundedString(nested, nestedField, errors, rule);
+    else if (rule.type === "boolean" && typeof nested !== "boolean")
+      issue(errors, nestedField, "Значение должно быть boolean");
+    else if (rule.type === "id") validateId(nested, nestedField, errors);
+    else if (rule.type === "asset")
+      validateAssetId(nested, nestedField, errors, assetIds, rule.nullable);
+    else if (rule.type === "link") {
+      if (typeof nested !== "string" || !HTTP_PATH_PATTERN.test(nested))
+        issue(
+          errors,
+          nestedField,
+          "Ссылка должна быть HTTPS URL или абсолютным путём",
+        );
+    } else if (rule.type === "array") {
+      if (!Array.isArray(nested))
+        issue(errors, nestedField, "Значение должно быть массивом");
+      else if (nested.length > rule.max)
+        issue(
+          errors,
+          nestedField,
+          `Допускается не более ${rule.max} элементов`,
+        );
+      else {
+        const ids = new Set();
+        nested.forEach((item, index) => {
+          validateContentArrayItem(
+            item,
+            rule.item,
+            `${nestedField}[${index}]`,
+            errors,
+            assetIds,
+          );
+          if (isObject(item) && typeof item.id === "string") {
+            if (ids.has(item.id))
+              issue(
+                errors,
+                `${nestedField}[${index}].id`,
+                "ID элемента должен быть уникальным",
+              );
+            ids.add(item.id);
+          }
+        });
+      }
+    }
+  }
+}
 
 function stable(value) {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
@@ -196,6 +411,41 @@ function validateLandingDocument(document) {
         );
     }
   }
+  if (!isObject(document.content)) {
+    issue(
+      errors,
+      "document.content",
+      "content должен содержать фиксированную структуру PHP-лендинга",
+    );
+  } else {
+    for (const key of LEGACY_CONTENT_KEYS) {
+      if (!isObject(document.content[key]))
+        issue(
+          errors,
+          `document.content.${key}`,
+          "Обязательный блок PHP-лендинга отсутствует",
+        );
+    }
+    for (const key of Object.keys(document.content)) {
+      if (!LEGACY_CONTENT_KEYS.includes(key))
+        issue(
+          errors,
+          `document.content.${key}`,
+          "Произвольный верхнеуровневый блок лендинга запрещён",
+        );
+    }
+    for (const [key, schema] of Object.entries(CONTENT_SCHEMA)) {
+      if (isObject(document.content[key]))
+        validateStrictObject(
+          document.content[key],
+          schema,
+          `document.content.${key}`,
+          errors,
+          assetIds,
+        );
+    }
+    validateSafeJson(document.content, "document.content", errors, assetIds);
+  }
   if (!Array.isArray(document.sections)) {
     issue(errors, "document.sections", "sections должен быть массивом");
     return { valid: false, errors, assetIds: [] };
@@ -209,7 +459,7 @@ function validateLandingDocument(document) {
       issue(errors, field, "Секция должна быть объектом");
       return;
     }
-    if (!/^[a-z][a-z0-9-]{1,79}$/.test(String(section.id ?? "")))
+    if (!ID_PATTERN.test(String(section.id ?? "")))
       issue(errors, `${field}.id`, "Некорректный стабильный ID секции");
     else if (ids.has(section.id))
       issue(errors, `${field}.id`, "ID секции должен быть уникальным");
@@ -275,6 +525,67 @@ function validateSeo(seo, domainName) {
   return { valid: errors.length === 0, errors, assetIds: [...assetIds] };
 }
 
+const defaultLegacyContent = () => ({
+  header: { brand: "Молитва Воина", logoAssetId: null, navigation: [] },
+  hero: {
+    title: "Молитва Воина",
+    subtitle: "",
+    backgroundAssetId: null,
+    actions: [],
+  },
+  about: {
+    title: "О проекте",
+    body: "Информация о проекте",
+    imageAssetId: null,
+  },
+  features: { title: "Возможности", items: [] },
+  community: {
+    title: "Сообщество",
+    body: "Присоединяйтесь к сообществу",
+    imageAssetId: null,
+    actions: [],
+  },
+  spiritual: {
+    title: "Духовная жизнь",
+    body: "Материалы для духовной жизни",
+    items: [],
+  },
+  cta: {
+    title: "Присоединиться",
+    body: "Станьте частью сообщества",
+    backgroundAssetId: null,
+    actions: [],
+  },
+  contacts: { title: "Контакты", body: "", showContactChannels: true },
+  footer: {
+    brand: "Молитва Воина",
+    copyright: "Молитва Воина",
+    navigation: [],
+  },
+});
+
+function ensureLegacyLandingContent(document) {
+  if (!isObject(document)) return document;
+  const mergeMissing = (defaults, current) => {
+    if (!isObject(defaults)) return current === undefined ? defaults : current;
+    const target = isObject(current) ? current : {};
+    return Object.fromEntries(
+      [...new Set([...Object.keys(defaults), ...Object.keys(target)])].map(
+        (key) => [
+          key,
+          key in target
+            ? mergeMissing(defaults[key], target[key])
+            : cloneJson(defaults[key]),
+        ],
+      ),
+    );
+  };
+  return {
+    ...document,
+    content: mergeMissing(defaultLegacyContent(), document.content),
+  };
+}
+
 function defaultLandingDocument() {
   return {
     schemaVersion: 2,
@@ -283,6 +594,7 @@ function defaultLandingDocument() {
       headerVariant: "default",
       footerVariant: "default",
     },
+    content: defaultLegacyContent(),
     sections: [],
   };
 }
@@ -365,4 +677,8 @@ module.exports = {
   validateSeo,
   migrateLegacyDocument,
   defaultLandingDocument,
+  LEGACY_CONTENT_KEYS,
+  CONTENT_SCHEMA,
+  defaultLegacyContent,
+  ensureLegacyLandingContent,
 };

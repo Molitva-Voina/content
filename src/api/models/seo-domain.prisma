@@ -12,6 +12,7 @@ model SeoDomain {
 
   pages Page[]
 
+  /// Enforced by SQL expression index uq_content_seo_domains_name_ci from migration 0001.
   @@map("seo_domains")
   @@schema("content")
 }

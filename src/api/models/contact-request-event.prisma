@@ -3,7 +3,7 @@ model ContactRequestEvent {
   contactRequestId BigInt                @map("contact_request_id") @db.BigInt
   fromStatus       ContactRequestStatus? @map("from_status")
   toStatus         ContactRequestStatus  @map("to_status")
-  actorUserId      BigInt                @map("actor_user_id") @db.BigInt
+  actorUserId      BigInt?               @map("actor_user_id") @db.BigInt
   note             String?               @db.Text
   metadata         Json                  @default("{}") @db.JsonB
   createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)

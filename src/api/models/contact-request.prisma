@@ -3,6 +3,8 @@ model ContactRequest {
   userId            BigInt?              @map("user_id") @db.BigInt
   status            ContactRequestStatus @default(NEW)
   name              String               @db.VarChar(192)
+  occupationId      BigInt?              @map("occupation_id") @db.BigInt
+  occupation        String               @db.VarChar(200)
   topic             String?              @db.VarChar(200)
   email             String               @db.VarChar(320)
   phone             String?              @db.VarChar(50)
@@ -18,7 +20,8 @@ model ContactRequest {
   createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  events ContactRequestEvent[]
+  occupationEntry Occupation?           @relation(fields: [occupationId], references: [id], onDelete: SetNull, map: "fk_content_contact_requests_occupation")
+  events          ContactRequestEvent[]
 
   @@index([status, createdAt(sort: Desc)], map: "idx_content_contact_requests_queue")
   @@map("contact_requests")
