@@ -72,6 +72,27 @@ test("landing schema validates allowlisted components and collects asset IDs", (
   assert.deepEqual(result.assetIds, ["125"]);
 });
 
+test("landing defaults reproduce the PHP public copy and actions", () => {
+  const content = defaultLegacyContent();
+  assert.equal(
+    content.hero.title,
+    "Место общей молитвы, единства и духовной поддержки",
+  );
+  assert.equal(content.about.title, "Когда молитва объединяет");
+  assert.equal(content.features.title, "Всё для совместной молитвы");
+  assert.equal(content.features.items.length, 6);
+  assert.equal(content.community.title, "Больше, чем просто молитва");
+  assert.equal(content.community.items.length, 3);
+  assert.equal(content.spiritual.title, "Верность традициям");
+  assert.equal(
+    content.cta.title,
+    "Где двое или трое собраны во имя Моё, там Я посреди них",
+  );
+  assert.equal(content.contacts.title, "Свяжитесь с нами");
+  assert.equal(content.footer.brand, "МолитваВоина");
+  assert.equal(content.footer.copyright, "Все права защищены");
+});
+
 test("landing schema requires the fixed PHP landing content keys", () => {
   const document = validDocument();
   delete document.content.contacts;
