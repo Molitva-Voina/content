@@ -10,7 +10,7 @@ const {
   versionedUpdate,
   deleteDraft,
 } = require("./crud-service");
-const { only, string, id, enumValue } = require("../utils/validation");
+const { only, string, id, enumValue, integer, boolean } = require("../utils/validation");
 const outbox = require("./outbox-service");
 const telemetry = require("./telemetry-service");
 
@@ -72,6 +72,7 @@ const publicBookSelect = {
   id: true,
   name: true,
   description: true,
+  categoryId: true,
   publishedAt: true,
   updatedAt: true,
   cover: { select: { id: true, mimeType: true, sizeBytes: true } },
@@ -83,11 +84,13 @@ const publicBookSelect = {
       sizeBytes: true,
     },
   },
+  category: { select: { id: true, name: true, slug: true, sortOrder: true } },
 };
 const bookInput = (input, patch = false) => {
   only(input, [
     "name",
     "description",
+    "categoryId",
     "coverAssetId",
     "documentAssetId",
     ...(patch ? ["expectedUpdatedAt"] : []),
@@ -98,6 +101,12 @@ const bookInput = (input, patch = false) => {
       max: 50000,
       nullable: true,
     }),
+    categoryId:
+      input.categoryId === null
+        ? null
+        : input.categoryId === undefined
+          ? undefined
+          : id(input.categoryId, "categoryId"),
     coverAssetId:
       input.coverAssetId === null
         ? null
@@ -126,8 +135,56 @@ async function validateAssetForBook(assetId, expectedKind) {
   return asset;
 }
 
+async function validateCategory(categoryId) {
+  if (categoryId == null) return null;
+  const category = await repo.findUnique("libraryCategory", { where: { id: categoryId } });
+  if (!category) throw errors.unprocessable("LIBRARY_CATEGORY_INVALID", "Категория библиотеки не найдена");
+  return category;
+}
+
+async function listCategories({ admin = false } = {}) {
+  return repo.findMany("libraryCategory", {
+    where: admin ? {} : { isActive: true },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+  });
+}
+
+async function createCategory(input) {
+  only(input, ["name", "slug", "sortOrder", "isActive"]);
+  return repo.create("libraryCategory", {
+    data: {
+      name: string(input.name, "name", { required: true, max: 150 }),
+      slug: string(input.slug, "slug", { required: true, max: 160, pattern: /^[a-z0-9]+(?:-[a-z0-9]+)*$/ }),
+      sortOrder: integer(input.sortOrder, "sortOrder", { min: 0, max: 100000 }) ?? 0,
+      isActive: boolean(input.isActive, "isActive") ?? true,
+    },
+  });
+}
+
+async function updateCategory(categoryId, input) {
+  only(input, ["name", "slug", "sortOrder", "isActive"]);
+  const current = await repo.findUnique("libraryCategory", { where: { id: categoryId } });
+  if (!current) throw errors.notFound("LIBRARY_CATEGORY_NOT_FOUND", "Категория не найдена");
+  return repo.update("libraryCategory", {
+    where: { id: categoryId },
+    data: clean({
+      name: string(input.name, "name", { max: 150 }),
+      slug: string(input.slug, "slug", { max: 160, pattern: /^[a-z0-9]+(?:-[a-z0-9]+)*$/ }),
+      sortOrder: integer(input.sortOrder, "sortOrder", { min: 0, max: 100000 }),
+      isActive: boolean(input.isActive, "isActive"),
+    }),
+  });
+}
+
+async function deleteCategory(categoryId) {
+  const used = await repo.count("libraryBook", { where: { categoryId } });
+  if (used) throw errors.conflict("LIBRARY_CATEGORY_IN_USE", "Сначала перенесите книги из этой категории");
+  await repo.delete("libraryCategory", { where: { id: categoryId } });
+}
+
 async function listPublishedBooks(filters, pagination) {
   const where = { status: "PUBLISHED" };
+  if (filters.category) where.category = { slug: filters.category, isActive: true };
   if (filters.q)
     where.OR = [
       { name: { contains: filters.q, mode: "insensitive" } },
@@ -176,7 +233,7 @@ async function listAdminBooks(filters, pagination) {
       skip: pagination.skip,
       take: pagination.limit,
       orderBy: { [pagination.sort]: pagination.order },
-      include: { cover: true, document: true },
+      include: { cover: true, document: true, category: true },
     }),
     repo.count("libraryBook", { where }),
   ]);
@@ -186,7 +243,7 @@ async function listAdminBooks(filters, pagination) {
 async function getAdminBook(bookId) {
   const book = await repo.findUnique("libraryBook", {
     where: { id: bookId },
-    include: { cover: true, document: true },
+    include: { cover: true, document: true, category: true },
   });
   if (!book) throw errors.notFound("BOOK_NOT_FOUND", "Книга не найдена");
   return book;
@@ -197,13 +254,14 @@ async function createBook(input, actor) {
   await Promise.all([
     validateAssetForBook(data.coverAssetId, "BOOK_COVER"),
     validateAssetForBook(data.documentAssetId, "BOOK_DOCUMENT"),
+    validateCategory(data.categoryId),
   ]);
   return auditedCreate(
     "libraryBook",
     { ...data, createdByUserId: actor.userId },
     "LIBRARY_BOOK",
     actor,
-    { cover: true, document: true },
+    { cover: true, document: true, category: true },
   );
 }
 
@@ -212,6 +270,7 @@ async function updateBook(bookId, input, actor) {
   await Promise.all([
     validateAssetForBook(data.coverAssetId, "BOOK_COVER"),
     validateAssetForBook(data.documentAssetId, "BOOK_DOCUMENT"),
+    validateCategory(data.categoryId),
   ]);
   return versionedUpdate(
     "libraryBook",
@@ -562,6 +621,10 @@ async function createAssetPublicUrl(assetId) {
 }
 
 module.exports = {
+  listCategories,
+  createCategory,
+  updateCategory,
+  deleteCategory,
   listPublishedBooks,
   getPublishedBook,
   listAdminBooks,

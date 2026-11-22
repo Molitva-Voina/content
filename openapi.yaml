@@ -105,6 +105,8 @@ paths:
       { <<: *public, tags: [Prayer catalog], summary: Опубликованная молитва }
   /api/v1/library/books:
     get: { <<: *public, tags: [Library], summary: Опубликованные книги }
+  /api/v1/library/categories:
+    get: { <<: *public, tags: [Library], summary: Категории библиотеки }
   /api/v1/library/books/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get: { <<: *public, tags: [Library], summary: Опубликованная книга }
@@ -379,6 +381,31 @@ paths:
         tags: [Admin],
         summary: Создать книгу-черновик,
         requestBody: *writeBody,
+      }
+  /api/v1/admin/library/categories:
+    get: { <<: *admin, tags: [Admin], summary: Категории библиотеки }
+    post:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Создать категорию библиотеки,
+        requestBody: *writeBody,
+      }
+  /api/v1/admin/library/categories/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Изменить категорию библиотеки,
+        requestBody: *writeBody,
+      }
+    delete:
+      {
+        <<: *admin,
+        tags: [Admin],
+        summary: Удалить пустую категорию библиотеки,
+        responses: { "204": { description: Deleted } },
       }
   /api/v1/admin/library/books/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]

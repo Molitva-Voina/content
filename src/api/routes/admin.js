@@ -332,6 +332,29 @@ router.delete(
 
 // Library and assets
 router.get(
+  "/library/categories",
+  authorize("content.catalog.manage"),
+  asyncHandler(async (req, res) => res.json(success(req, await library.listCategories({ admin: true })))),
+);
+router.post(
+  "/library/categories",
+  authorize("content.catalog.manage"),
+  asyncHandler(async (req, res) => res.status(201).json(success(req, await library.createCategory(req.body)))),
+);
+router.patch(
+  "/library/categories/:id",
+  authorize("content.catalog.manage"),
+  asyncHandler(async (req, res) => res.json(success(req, await library.updateCategory(id(req.params.id), req.body)))),
+);
+router.delete(
+  "/library/categories/:id",
+  authorize("content.catalog.manage"),
+  asyncHandler(async (req, res) => {
+    await library.deleteCategory(id(req.params.id));
+    res.status(204).end();
+  }),
+);
+router.get(
   "/library/books",
   authorize("content.catalog.manage"),
   asyncHandler(async (req, res) => {

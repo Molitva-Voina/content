@@ -187,11 +187,16 @@ if (settings.features.personalPrayers) {
 }
 
 router.get(
+  "/library/categories",
+  publicCache(60),
+  asyncHandler(async (req, res) => res.json(success(req, await library.listCategories()))),
+);
+router.get(
   "/library/books",
   publicCache(60),
   asyncHandler(async (req, res) => {
     const pagination = parseQuery(req.query, {
-      filters: ["q"],
+      filters: ["q", "category"],
       sorts: ["publishedAt", "name", "createdAt"],
       defaultSort: "publishedAt",
     });
