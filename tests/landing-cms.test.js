@@ -79,8 +79,16 @@ test("landing defaults reproduce the PHP public copy and actions", () => {
     "Место общей молитвы, единства и духовной поддержки",
   );
   assert.equal(content.about.title, "Когда молитва объединяет");
+  assert.equal(content.about.eyebrow, "О проекте");
+  assert.match(
+    content.about.bodySupplement,
+    /пространство для совместной молитвы/,
+  );
   assert.equal(content.features.title, "Всё для совместной молитвы");
   assert.equal(content.features.items.length, 6);
+  assert.equal(content.features.items[0].icon, "🔔");
+  assert.equal(content.broadcasts.title, "Присоединитесь к общей молитве");
+  assert.equal(content.miracles.title, "Свидетельства веры и надежды");
   assert.equal(content.community.title, "Больше, чем просто молитва");
   assert.equal(content.community.items.length, 3);
   assert.equal(content.spiritual.title, "Верность традициям");
@@ -89,7 +97,12 @@ test("landing defaults reproduce the PHP public copy and actions", () => {
     "Где двое или трое собраны во имя Моё, там Я посреди них",
   );
   assert.equal(content.contacts.title, "Свяжитесь с нами");
+  assert.equal(content.contacts.items[1].value, "info@molitvavoina.ru");
   assert.equal(content.footer.brand, "МолитваВоина");
+  assert.equal(
+    content.footer.tagline,
+    "Место общей молитвы, единства и духовной поддержки",
+  );
   assert.equal(content.footer.copyright, "Все права защищены");
 });
 

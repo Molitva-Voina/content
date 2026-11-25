@@ -67,6 +67,8 @@ const LEGACY_CONTENT_KEYS = Object.freeze([
   "hero",
   "about",
   "features",
+  "broadcasts",
+  "miracles",
   "community",
   "spiritual",
   "cta",
@@ -97,23 +99,55 @@ const CONTENT_SCHEMA = Object.freeze({
     },
   },
   about: {
-    required: ["title", "body"],
+    required: [
+      "eyebrow",
+      "title",
+      "body",
+      "bodySupplement",
+      "quote",
+      "reference",
+    ],
     fields: {
+      eyebrow: { type: "string", min: 1, max: 120 },
       title: { type: "string", min: 1, max: 200 },
       body: { type: "string", min: 1, max: 20000 },
+      bodySupplement: { type: "string", min: 1, max: 20000 },
+      quote: { type: "string", min: 1, max: 2000 },
+      reference: { type: "string", min: 1, max: 200 },
       imageAssetId: { type: "asset", nullable: true },
     },
   },
   features: {
-    required: ["title", "items"],
+    required: ["eyebrow", "title", "subtitle", "items"],
     fields: {
+      eyebrow: { type: "string", min: 1, max: 120 },
       title: { type: "string", min: 1, max: 200 },
+      subtitle: { type: "string", min: 1, max: 5000 },
       items: { type: "array", max: 30, item: "feature" },
     },
   },
-  community: {
-    required: ["title", "body", "actions", "items"],
+  broadcasts: {
+    required: ["eyebrow", "title", "subtitle", "emptyState"],
     fields: {
+      eyebrow: { type: "string", min: 1, max: 120 },
+      title: { type: "string", min: 1, max: 200 },
+      subtitle: { type: "string", min: 1, max: 5000 },
+      emptyState: { type: "string", min: 1, max: 1000 },
+    },
+  },
+  miracles: {
+    required: ["eyebrow", "title", "subtitle", "emptyState"],
+    fields: {
+      eyebrow: { type: "string", min: 1, max: 120 },
+      title: { type: "string", min: 1, max: 200 },
+      subtitle: { type: "string", min: 1, max: 5000 },
+      emptyState: { type: "string", min: 1, max: 1000 },
+    },
+  },
+  community: {
+    required: ["eyebrow", "title", "body", "actions", "items"],
+    fields: {
+      eyebrow: { type: "string", min: 1, max: 120 },
       title: { type: "string", min: 1, max: 200 },
       body: { type: "string", min: 1, max: 20000 },
       imageAssetId: { type: "asset", nullable: true },
@@ -122,34 +156,40 @@ const CONTENT_SCHEMA = Object.freeze({
     },
   },
   spiritual: {
-    required: ["title", "body", "items"],
+    required: ["eyebrow", "title", "body", "supplement", "items"],
     fields: {
+      eyebrow: { type: "string", min: 1, max: 120 },
       title: { type: "string", min: 1, max: 200 },
       body: { type: "string", min: 1, max: 20000 },
+      supplement: { type: "string", min: 1, max: 20000 },
       items: { type: "array", max: 30, item: "feature" },
     },
   },
   cta: {
-    required: ["title", "body", "actions"],
+    required: ["title", "reference", "body", "actions"],
     fields: {
       title: { type: "string", min: 1, max: 200 },
+      reference: { type: "string", min: 1, max: 300 },
       body: { type: "string", min: 1, max: 5000 },
       backgroundAssetId: { type: "asset", nullable: true },
       actions: { type: "array", max: 10, item: "link" },
     },
   },
   contacts: {
-    required: ["title", "body", "showContactChannels"],
+    required: ["eyebrow", "title", "body", "showContactChannels", "items"],
     fields: {
+      eyebrow: { type: "string", min: 1, max: 120 },
       title: { type: "string", min: 1, max: 200 },
       body: { type: "string", min: 0, max: 5000 },
       showContactChannels: { type: "boolean" },
+      items: { type: "array", max: 20, item: "contact" },
     },
   },
   footer: {
-    required: ["brand", "copyright", "navigation"],
+    required: ["brand", "tagline", "copyright", "navigation"],
     fields: {
       brand: { type: "string", min: 1, max: 120 },
+      tagline: { type: "string", min: 1, max: 500 },
       copyright: { type: "string", min: 1, max: 300 },
       navigation: { type: "array", max: 30, item: "link" },
     },
@@ -208,8 +248,19 @@ function validateContentArrayItem(item, kind, field, errors, assetIds) {
         id: { type: "id" },
         title: { type: "string", min: 1, max: 200 },
         body: { type: "string", min: 1, max: 5000 },
+        icon: { type: "string", min: 1, max: 32 },
         iconAssetId: { type: "asset", nullable: true },
         href: { type: "link", nullable: true },
+      },
+    },
+    contact: {
+      required: ["id", "channelType", "label", "value", "note"],
+      fields: {
+        id: { type: "id" },
+        channelType: { type: "string", min: 1, max: 32 },
+        label: { type: "string", min: 1, max: 120 },
+        value: { type: "string", min: 1, max: 500 },
+        note: { type: "string", min: 1, max: 500 },
       },
     },
   };
@@ -551,18 +602,29 @@ const defaultLegacyContent = () => ({
     ],
   },
   about: {
+    eyebrow: "О проекте",
     title: "Когда молитва объединяет",
     body:
       "В жизни каждого человека наступают моменты, когда особенно важно " +
       "обратиться к Богу — с благодарностью, просьбой или покаянием. " +
       "Но не всегда есть возможность быть рядом с близкими или собраться вместе в храме.",
+    bodySupplement:
+      "Этот проект создан как пространство для совместной молитвы, где люди могут объединяться " +
+      "в вере, поддерживать друг друга и обращаться к Господу в едином духовном делании, " +
+      "находясь в разных уголках мира.",
+    quote: "«Где двое или трое собраны во имя Моё, там Я посреди них»",
+    reference: "Мф. 18:20",
     imageAssetId: null,
   },
   features: {
+    eyebrow: "Как это работает",
     title: "Всё для совместной молитвы",
+    subtitle:
+      "Каждый пользователь может создать молитвенное пространство и пригласить к участию других верующих",
     items: [
       {
         id: "create",
+        icon: "🔔",
         title: "Создавайте молитвы",
         body:
           "Запускайте онлайн-молитвы в прямом эфире или планируйте их " +
@@ -570,6 +632,7 @@ const defaultLegacyContent = () => ({
       },
       {
         id: "invite",
+        icon: "👥",
         title: "Приглашайте участников",
         body:
           "Приглашайте к участию родных, друзей или всех желающих. " +
@@ -577,6 +640,7 @@ const defaultLegacyContent = () => ({
       },
       {
         id: "text",
+        icon: "📖",
         title: "Выбирайте текст молитвы",
         body:
           "Подбирайте текст молитвы в соответствии с церковной традицией — " +
@@ -584,11 +648,13 @@ const defaultLegacyContent = () => ({
       },
       {
         id: "intention",
+        icon: "🕯️",
         title: "Указывайте намерение",
         body: "Определяйте цель молитвы — о здравии, упокоении, помощи в жизненных обстоятельствах или благодарение.",
       },
       {
         id: "join",
+        icon: "📅",
         title: "Присоединяйтесь",
         body:
           "Находите уже запланированные молитвы и участвуйте в них. " +
@@ -596,6 +662,7 @@ const defaultLegacyContent = () => ({
       },
       {
         id: "clergy",
+        icon: "⛪",
         title: "Благословение священнослужителей",
         body:
           "Зарегистрированные священнослужители доступны на платформе. " +
@@ -603,7 +670,22 @@ const defaultLegacyContent = () => ({
       },
     ],
   },
+  broadcasts: {
+    eyebrow: "Предстоящие молитвы",
+    title: "Присоединитесь к общей молитве",
+    subtitle:
+      "Ближайшие открытые трансляции, которые уже получили благословение.",
+    emptyState: "Новые открытые молитвы скоро появятся в расписании.",
+  },
+  miracles: {
+    eyebrow: "Чудеса на дорогах войны",
+    title: "Свидетельства веры и надежды",
+    subtitle:
+      "Прочтите истории о помощи, спасении и неожиданной поддержке в трудные минуты.",
+    emptyState: "Первые свидетельства готовятся к публикации.",
+  },
   community: {
+    eyebrow: "Сообщество и общение",
     title: "Больше, чем просто молитва",
     body: "Проект даёт возможность быть частью живой общины верующих",
     imageAssetId: null,
@@ -611,6 +693,7 @@ const defaultLegacyContent = () => ({
     items: [
       {
         id: "groups",
+        icon: "🌿",
         title: "Сообщества по интересам",
         body:
           "Создавайте и присоединяйтесь к группам по духовным темам, " +
@@ -618,26 +701,33 @@ const defaultLegacyContent = () => ({
       },
       {
         id: "stories",
+        icon: "✍️",
         title: "Размышления и свидетельства",
         body: "Делитесь духовными размышлениями, свидетельствами и просьбами о молитве с другими участниками проекта.",
       },
       {
         id: "messages",
+        icon: "💬",
         title: "Личные беседы",
         body: "Общайтесь в личных беседах, поддерживайте друг друга в вере и укрепляйте братские связи.",
       },
     ],
   },
   spiritual: {
+    eyebrow: "Духовная основа",
     title: "Верность традициям",
     body:
       "Мы стремимся сохранить уважение к традициям Православной Церкви, " +
       "понимая, что никакая онлайн-встреча не заменяет участия в Таинствах " +
       "и живого присутствия в храме.",
+    supplement:
+      "Проект служит дополнением — возможностью объединиться в молитве тогда, " +
+      "когда это особенно необходимо.",
     items: [],
   },
   cta: {
     title: "Где двое или трое собраны во имя Моё, там Я посреди них",
+    reference: "Евангелие от Матфея 18:20",
     body: "Присоединяйтесь к общей молитве, поддерживайте друг друга и укрепляйтесь в вере.",
     backgroundAssetId: null,
     actions: [
@@ -646,14 +736,32 @@ const defaultLegacyContent = () => ({
     ],
   },
   contacts: {
+    eyebrow: "Контакты",
     title: "Свяжитесь с нами",
     body:
       "Если у вас возникли вопросы, предложения или вам нужна техническая помощь " +
       "в использовании сервиса, наша команда всегда на связи.",
     showContactChannels: true,
+    items: [
+      {
+        id: "phone",
+        channelType: "PHONE",
+        label: "Телефон",
+        value: "+7 (000) 000-00-00",
+        note: "Пн–Пт, 9:00–18:00 (МСК)",
+      },
+      {
+        id: "email",
+        channelType: "EMAIL",
+        label: "Электронная почта",
+        value: "info@molitvavoina.ru",
+        note: "Обязательно ответим всем",
+      },
+    ],
   },
   footer: {
     brand: "МолитваВоина",
+    tagline: "Место общей молитвы, единства и духовной поддержки",
     copyright: "Все права защищены",
     navigation: [],
   },
