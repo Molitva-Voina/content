@@ -11,7 +11,7 @@ const {
   ensureLegacyLandingContent,
 } = require("../src/services/landing-document");
 const landingCms = require("../src/services/landing-cms-service");
-const { changedSectionIds } = landingCms;
+const { changedSectionIds, withLandingDefaults } = landingCms;
 const repository = require("../src/repositories/content-repository");
 const legacyCms = require("../src/services/cms-service");
 
@@ -104,6 +104,27 @@ test("landing defaults reproduce the PHP public copy and actions", () => {
     "Место общей молитвы, единства и духовной поддержки",
   );
   assert.equal(content.footer.copyright, "Все права защищены");
+});
+
+test("editor hydrates drafts created before landing fields were expanded", () => {
+  const revision = {
+    id: 17n,
+    document: {
+      schemaVersion: 2,
+      settings: {},
+      content: {
+        contacts: {
+          title: "Старый заголовок",
+        },
+      },
+      sections: [],
+    },
+  };
+  const hydrated = withLandingDefaults(revision);
+  assert.notEqual(hydrated, revision);
+  assert.equal(hydrated.document.content.contacts.title, "Старый заголовок");
+  assert.equal(hydrated.document.content.contacts.items.length, 2);
+  assert.equal(hydrated.document.content.about.eyebrow, "О проекте");
 });
 
 test("landing schema requires the fixed PHP landing content keys", () => {

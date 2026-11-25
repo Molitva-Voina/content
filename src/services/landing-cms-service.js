@@ -166,6 +166,14 @@ const publicRevision = (page, revision) => {
   };
 };
 
+function withLandingDefaults(revision) {
+  if (!revision) return revision;
+  return {
+    ...revision,
+    document: ensureLegacyLandingContent(revision.document),
+  };
+}
+
 async function resolvePublishedPage(domain, slug = "") {
   const normalized = normalizeDomain(domain);
   const page = await repo.findFirst("page", {
@@ -208,8 +216,8 @@ async function getEditor(pageId, actor) {
       domain: page.domain,
       pageType: page.pageType,
     },
-    publishedRevision: page.publishedRevision,
-    draftRevision: page.draftRevision,
+    publishedRevision: withLandingDefaults(page.publishedRevision),
+    draftRevision: withLandingDefaults(page.draftRevision),
     permissions: [...actor.permissions].filter((permission) =>
       ["content.cms.manage", "content.review", "content.publish"].includes(
         permission,
@@ -815,4 +823,5 @@ module.exports = {
   consumePreviewToken,
   validatePayload,
   changedSectionIds,
+  withLandingDefaults,
 };
