@@ -163,7 +163,14 @@ module.exports = {
       60000,
       1,
     ),
-    publicReadMax: int(process.env.PUBLIC_READ_RATE_LIMIT_MAX, 300, 1),
+    publicReadMax: int(process.env.PUBLIC_READ_RATE_LIMIT_MAX, 90, 1),
+    publicReadIpMax: int(process.env.PUBLIC_READ_RATE_LIMIT_IP_MAX, 600, 1),
+    publicSearchMax: int(process.env.PUBLIC_SEARCH_RATE_LIMIT_MAX, 20, 1),
+    authenticatedReadMax: int(
+      process.env.AUTHENTICATED_READ_RATE_LIMIT_MAX,
+      300,
+      1,
+    ),
   },
   storage: {
     endpoint:

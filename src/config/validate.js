@@ -108,8 +108,8 @@ function validateConfiguration() {
     }
     if (!settings.integrations.notificationBaseUrl)
       missing.push("NOTIFICATION_BASE_URL");
-    if (settings.rateLimit.publicReadBackend !== "gateway")
-      missing.push("PUBLIC_READ_RATE_LIMIT_BACKEND=gateway");
+    if (settings.rateLimit.publicReadBackend !== "database")
+      missing.push("PUBLIC_READ_RATE_LIMIT_BACKEND=database");
     if (settings.integrations.malwareScanMode === "disabled")
       missing.push("MALWARE_SCAN_MODE=clamav");
     if (!settings.rabbitmq.url) missing.push("RABBITMQ_URL");

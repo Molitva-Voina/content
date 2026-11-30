@@ -24,7 +24,7 @@ Object.assign(process.env, {
     "https://notifications.invalid/.well-known/service-jwks.json",
   INTERNAL_SERVICE_SUBJECTS: "prayer,notifications",
   SERVICE_JWT_MAX_TTL_SECONDS: "300",
-  PUBLIC_READ_RATE_LIMIT_BACKEND: "gateway",
+  PUBLIC_READ_RATE_LIMIT_BACKEND: "database",
   CONTENT_S3_INTERNAL_ENDPOINT: "https://content-minio.internal",
   CONTENT_S3_PUBLIC_ENDPOINT: "https://content-storage.invalid",
   CONTENT_S3_ACCESS_KEY: "access",

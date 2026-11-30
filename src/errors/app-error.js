@@ -31,8 +31,8 @@ const errors = {
     new AppError(413, "PAYLOAD_TOO_LARGE", message),
   unsupported: (message = "Неподдерживаемый тип данных") =>
     new AppError(415, "MEDIA_TYPE_UNSUPPORTED", message),
-  tooMany: () =>
-    new AppError(429, "RATE_LIMIT_EXCEEDED", "Слишком много запросов"),
+  tooMany: (code = "RATE_LIMIT_EXCEEDED", message = "Слишком много запросов") =>
+    new AppError(429, code, message),
   unavailable: (
     code = "DEPENDENCY_UNAVAILABLE",
     message = "Сервис временно недоступен",

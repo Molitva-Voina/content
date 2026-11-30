@@ -45,6 +45,7 @@ app.use(
     allowedHeaders: [
       "Content-Type",
       "Authorization",
+      "X-Guest-Session-ID",
       "X-Request-ID",
       "Idempotency-Key",
       "X-Client-Fingerprint",
@@ -56,6 +57,7 @@ app.use(
       "Last-Modified",
       "RateLimit-Limit",
       "RateLimit-Remaining",
+      "Retry-After",
     ],
   }),
 );
@@ -80,8 +82,8 @@ app.use((req, _res, next) => {
   return next();
 });
 
-const publicRead = [rateLimit.publicRead(), optionalAuthenticate];
-app.get("/health", ...publicRead, (req, res) =>
+const publicRead = [optionalAuthenticate, rateLimit.publicRead()];
+app.get("/health", (req, res) =>
   res.json(success(req, { status: "ok" })),
 );
 app.get("/.well-known/service-jwks.json", (_req, res) =>
@@ -92,7 +94,6 @@ app.get("/openapi.yaml", ...publicRead, (_req, res) =>
 );
 app.get(
   "/ready",
-  ...publicRead,
   asyncHandler(async (req, res) => {
     const dependencies = await checkDependencies();
     if (!areDependenciesReady(dependencies)) {

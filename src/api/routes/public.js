@@ -23,12 +23,12 @@ const settings = require("../../config/settings");
 const router = express.Router();
 router.use((req, res, next) =>
   ["GET", "HEAD"].includes(req.method) && !req.path.startsWith("/me/")
-    ? rateLimit.publicRead()(req, res, next)
+    ? optionalAuthenticate(req, res, next)
     : next(),
 );
 router.use((req, res, next) =>
   ["GET", "HEAD"].includes(req.method) && !req.path.startsWith("/me/")
-    ? optionalAuthenticate(req, res, next)
+    ? rateLimit.publicRead()(req, res, next)
     : next(),
 );
 const sendList = (req, res, result, pagination) =>
@@ -189,7 +189,9 @@ if (settings.features.personalPrayers) {
 router.get(
   "/library/categories",
   publicCache(60),
-  asyncHandler(async (req, res) => res.json(success(req, await library.listCategories()))),
+  asyncHandler(async (req, res) =>
+    res.json(success(req, await library.listCategories())),
+  ),
 );
 router.get(
   "/library/books",

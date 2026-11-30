@@ -89,6 +89,9 @@ async function runOnce() {
     await repo.deleteMany("idempotencyRecord", {
       where: { expiresAt: { lt: new Date() } },
     });
+    await repo.deleteMany("rateLimitBucket", {
+      where: { expiresAt: { lt: new Date() } },
+    });
     status.lastSucceededAt = new Date();
     status.lastErrorAt = null;
   } catch (error) {

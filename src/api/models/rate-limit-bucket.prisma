@@ -1,0 +1,10 @@
+model RateLimitBucket {
+  bucketKey   String   @id @map("bucket_key") @db.VarChar(250)
+  windowStart DateTime @map("window_start") @db.Timestamptz(6)
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz(6)
+  count       Int      @default(0)
+
+  @@index([expiresAt], map: "idx_content_rate_limit_expiry")
+  @@map("rate_limit_buckets")
+  @@schema("content")
+}
