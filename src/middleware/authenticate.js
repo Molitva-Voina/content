@@ -17,7 +17,9 @@ async function authenticate(req, _res, next) {
   try {
     const token = extract(req);
     if (!token) throw errors.unauthorized();
-    const fresh = !["GET", "HEAD", "OPTIONS"].includes(req.method);
+    const readsPageDrafts = /^\/(pages|page-revisions)(?:\/|$)/.test(req.path);
+    const fresh =
+      readsPageDrafts || !["GET", "HEAD", "OPTIONS"].includes(req.method);
     req.actor = await authenticateToken(token, { fresh });
     if (req.log)
       req.log = req.log.child({ userId: req.actor.userId.toString() });
