@@ -1,3 +1,4 @@
+const { landingPermission } = require("./landing-access");
 const crypto = require("node:crypto");
 const repo = require("../repositories/content-repository");
 const { errors } = require("../errors/app-error");
@@ -219,9 +220,12 @@ async function getEditor(pageId, actor) {
     publishedRevision: withLandingDefaults(page.publishedRevision),
     draftRevision: withLandingDefaults(page.draftRevision),
     permissions: [...actor.permissions].filter((permission) =>
-      ["content.cms.manage", "content.review", "content.publish"].includes(
-        permission,
-      ),
+      [
+        landingPermission,
+        "content.cms.manage",
+        "content.review",
+        "content.publish",
+      ].includes(permission),
     ),
     sectionTypes: Object.entries(SECTION_REGISTRY).map(([type, variants]) => ({
       type,

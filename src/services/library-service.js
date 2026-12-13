@@ -1,3 +1,4 @@
+const { requireLandingPermission } = require("./landing-access");
 const crypto = require("node:crypto");
 const path = require("node:path");
 const repo = require("../repositories/content-repository");
@@ -284,6 +285,18 @@ async function updateBook(bookId, input, actor) {
 const deleteBook = (bookId, actor) =>
   deleteDraft("libraryBook", bookId, { entityType: "LIBRARY_BOOK", actor });
 
+function checkUploadPermission(kind, actor) {
+  if (kind === "LANDING_IMAGE") return requireLandingPermission(actor);
+  if (
+    !actor.permissions.has("content.catalog.manage") &&
+    !actor.permissions.has("content.cms.manage")
+  )
+    throw errors.forbidden(
+      "PERMISSION_DENIED",
+      "Нет доступа к загрузке этого типа файла",
+    );
+}
+
 async function createUploadSession(input, actor) {
   only(input, [
     "kind",
@@ -293,6 +306,7 @@ async function createUploadSession(input, actor) {
     "checksumSha256",
   ]);
   const kind = enumValue(input.kind, "kind", Object.keys(assetRules), true);
+  checkUploadPermission(kind, actor);
   const filename = path
     .basename(
       string(input.originalFilename, "originalFilename", {
@@ -374,6 +388,7 @@ async function completeUploadSession(uploadId, idempotencyKey, actor) {
       "UPLOAD_SESSION_FORBIDDEN",
       "Upload session принадлежит другому пользователю",
     );
+  checkUploadPermission(session.kind, actor);
   if (session.completedAsset) return session.completedAsset;
   if (session.expiresAt < new Date())
     throw errors.conflict("UPLOAD_SESSION_EXPIRED", "Upload session истекла");
@@ -528,6 +543,7 @@ async function softDeleteAsset(assetId, actor) {
       "ASSET_IN_USE",
       "Asset используется опубликованным контентом",
     );
+  if (asset.kind === "LANDING_IMAGE") requireLandingPermission(actor);
   if (asset.deletedAt) return asset;
   return repo.transaction(async (tx) => {
     const deleted = await repo.update(

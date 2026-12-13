@@ -519,6 +519,21 @@ paths:
         summary: Создать страницу-черновик,
         requestBody: *writeBody,
       }
+  /api/v1/admin/pages/landing/ensure:
+    post:
+      <<: *admin
+      tags: [CMS and SEO]
+      summary: Получить или создать главную страницу для редактора лендинга
+      description: Требуется content.landing.manage.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [domain]
+              properties:
+                domain: { type: string }
   /api/v1/admin/pages/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get: { <<: *admin, tags: [Admin], summary: Карточка страницы }

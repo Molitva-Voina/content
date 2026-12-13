@@ -13,6 +13,11 @@ const prayerFiles = require("../../services/prayer-file-import-service");
 const workflow = require("../../services/workflow-service");
 const library = require("../../services/library-service");
 const cms = require("../../services/cms-service");
+const repo = require("../../repositories/content-repository");
+const {
+  landingPermission,
+  landingSlug,
+} = require("../../services/landing-access");
 const landingCms = require("../../services/landing-cms-service");
 const legal = require("../../services/legal-document-service");
 const channels = require("../../services/contact-channel-service");
@@ -413,7 +418,11 @@ router.delete(
 );
 router.post(
   "/assets/upload-sessions",
-  authorizeAny("content.catalog.manage", "content.cms.manage"),
+  authorizeAny(
+    "content.catalog.manage",
+    "content.cms.manage",
+    landingPermission,
+  ),
   rateLimit({
     windowMs: 60000,
     max: 120,
@@ -429,7 +438,11 @@ router.post(
 );
 router.post(
   "/assets/upload-sessions/:uploadId/complete",
-  authorizeAny("content.catalog.manage", "content.cms.manage"),
+  authorizeAny(
+    "content.catalog.manage",
+    "content.cms.manage",
+    landingPermission,
+  ),
   asyncHandler(async (req, res) =>
     res.json(
       success(
@@ -463,10 +476,57 @@ router.delete(
   ),
 );
 
+// The same revision API also serves ordinary CMS pages.
+const authorizeRevision =
+  (...cmsPermissions) =>
+  async (req, res, next) => {
+    const permissions = req.actor.permissions;
+    if (
+      !permissions.has(landingPermission) &&
+      !cmsPermissions.every((permission) => permissions.has(permission))
+    )
+      return next(
+        errors.forbidden(
+          "PERMISSION_DENIED",
+          "Нет доступа к редактору страницы",
+        ),
+      );
+    const page = req.params.pageId
+      ? await repo.findUnique("page", {
+          where: { id: id(req.params.pageId) },
+          select: { slug: true },
+        })
+      : (
+          await repo.findUnique("pageRevision", {
+            where: { id: id(req.params.revisionId) },
+            select: { page: { select: { slug: true } } },
+          })
+        )?.page;
+    if (!page)
+      throw errors.notFound(
+        req.params.pageId ? "PAGE_NOT_FOUND" : "PAGE_REVISION_NOT_FOUND",
+        "Страница или ревизия не найдена",
+      );
+    return authorize(
+      ...(page.slug === landingSlug ? [landingPermission] : cmsPermissions),
+    )(req, res, next);
+  };
+
+router.post(
+  "/pages/landing/ensure",
+  authorize(landingPermission),
+  asyncHandler(async (req, res) => {
+    only(req.body, ["domain"]);
+    res.json(
+      success(req, await cms.ensureLandingPage(req.body.domain, req.actor)),
+    );
+  }),
+);
+
 // Page types, domains, pages
 router.get(
   "/pages/:pageId/editor",
-  authorize("content.cms.manage"),
+  authorizeRevision("content.cms.manage"),
   asyncHandler(async (req, res) =>
     res.json(
       success(
@@ -478,7 +538,7 @@ router.get(
 );
 router.get(
   "/pages/:pageId/revisions",
-  authorize("content.cms.manage"),
+  authorizeRevision("content.cms.manage"),
   asyncHandler(async (req, res) =>
     res.json(
       success(req, await landingCms.listRevisions(id(req.params.pageId))),
@@ -487,7 +547,7 @@ router.get(
 );
 router.post(
   "/pages/:pageId/revisions",
-  authorize("content.cms.manage"),
+  authorizeRevision("content.cms.manage"),
   asyncHandler(async (req, res) =>
     res
       .status(201)
@@ -504,7 +564,7 @@ router.post(
 );
 router.patch(
   "/page-revisions/:revisionId",
-  authorize("content.cms.manage"),
+  authorizeRevision("content.cms.manage"),
   asyncHandler(async (req, res) =>
     res.json(
       success(
@@ -520,7 +580,7 @@ router.patch(
 );
 router.post(
   "/page-revisions/:revisionId/validate",
-  authorize("content.cms.manage"),
+  authorizeRevision("content.cms.manage"),
   asyncHandler(async (req, res) =>
     res.json(
       success(
@@ -532,7 +592,7 @@ router.post(
 );
 router.post(
   "/page-revisions/:revisionId/submit",
-  authorize("content.cms.manage"),
+  authorizeRevision("content.cms.manage"),
   asyncHandler(async (req, res) =>
     res.json(
       success(
@@ -547,7 +607,7 @@ router.post(
 );
 router.post(
   "/page-revisions/:revisionId/reject",
-  authorize("content.review"),
+  authorizeRevision("content.review"),
   asyncHandler(async (req, res) => {
     only(req.body, ["comment"]);
     res.json(
@@ -564,7 +624,7 @@ router.post(
 );
 router.post(
   "/page-revisions/:revisionId/publish",
-  authorize("content.publish"),
+  authorizeRevision("content.publish"),
   asyncHandler(async (req, res) =>
     res.json(
       success(
@@ -579,7 +639,7 @@ router.post(
 );
 router.post(
   "/page-revisions/:revisionId/publish-update",
-  authorize("content.cms.manage", "content.publish"),
+  authorizeRevision("content.cms.manage", "content.publish"),
   asyncHandler(async (req, res) =>
     res.json(
       success(
@@ -595,7 +655,7 @@ router.post(
 );
 router.post(
   "/page-revisions/:revisionId/preview-token",
-  authorize("content.cms.manage"),
+  authorizeRevision("content.cms.manage"),
   asyncHandler(async (req, res) =>
     res
       .status(201)
@@ -609,7 +669,7 @@ router.post(
 );
 router.post(
   "/pages/:pageId/rollback",
-  authorize("content.publish"),
+  authorizeRevision("content.publish"),
   asyncHandler(async (req, res) => {
     only(req.body, ["revisionId"]);
     res
@@ -705,7 +765,11 @@ router.delete(
   authorize("content.cms.manage", "content.publish"),
   asyncHandler(async (req, res) => {
     only(req.body, ["confirmDomainName"]);
-    await cms.deleteSeoDomain(id(req.params.id), req.body.confirmDomainName);
+    await cms.deleteSeoDomain(
+      id(req.params.id),
+      req.body.confirmDomainName,
+      req.actor,
+    );
     res.status(204).end();
   }),
 );
@@ -720,7 +784,7 @@ router.get(
     sendList(
       req,
       res,
-      await cms.listAdminPages(req.query, pagination),
+      await cms.listAdminPages(req.query, pagination, req.actor),
       pagination,
     );
   }),
@@ -738,7 +802,7 @@ router.get(
   "/pages/:id",
   authorize("content.cms.manage"),
   asyncHandler(async (req, res) =>
-    res.json(success(req, await cms.getAdminPage(id(req.params.id)))),
+    res.json(success(req, await cms.getAdminPage(id(req.params.id), req.actor))),
   ),
 );
 router.post(

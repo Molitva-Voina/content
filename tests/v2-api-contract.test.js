@@ -172,3 +172,38 @@ test("monitoring bearer exposes labeled request counter and duration histogram",
       /content_http_request_duration_seconds_bucket\{method="GET",route="\/health",status_class="2xx",le="\+Inf"\} \d+/,
     );
   }));
+
+test("landing revision access is independent from general CMS and publishing rights", async (t) => {
+  const repo = require("../src/repositories/content-repository");
+  const landingCms = require("../src/services/landing-cms-service");
+  t.mock.method(repo, "findUnique", (model, { where }) => {
+    const page = { slug: where.id === 1n ? "landing" : "about" };
+    return model === "page" ? page : { page };
+  });
+  t.mock.method(landingCms, "getEditor", async () => ({ sectionTypes: [] }));
+  const publish = t.mock.method(landingCms, "publishRevision", async () => ({
+    status: "PUBLISHED",
+  }));
+  await withServer(async (base) => {
+    const access = (route, permissions, method = "GET") =>
+      fetch(base + "/api/v1/admin/" + route, {
+        method,
+        headers: { authorization: `Bearer ${token({ permissions })}` },
+      });
+    const general = ["content.cms.manage", "content.review", "content.publish"];
+    const editor = ["content.landing.manage"];
+    assert.equal((await access("pages/1/editor", general)).status, 403);
+    assert.equal(
+      (await access("page-revisions/1/publish", general, "POST")).status,
+      403,
+    );
+    assert.equal((await access("pages/1/editor", editor)).status, 200);
+    assert.equal(
+      (await access("page-revisions/1/publish", editor, "POST")).status,
+      200,
+    );
+    assert.equal(publish.mock.callCount(), 1);
+    assert.equal((await access("pages/2/editor", editor)).status, 403);
+    assert.equal((await access("pages/2/editor", general)).status, 200);
+  });
+});

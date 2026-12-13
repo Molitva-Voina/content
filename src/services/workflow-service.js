@@ -1,3 +1,4 @@
+const { checkLandingPage } = require("./landing-access");
 const repo = require("../repositories/content-repository");
 const { errors } = require("../errors/app-error");
 const outbox = require("./outbox-service");
@@ -46,6 +47,7 @@ async function transitionEntityInTransaction(
   const resource = resources[entityType];
   if (!resource)
     throw errors.badRequest("ENTITY_TYPE_INVALID", "Неизвестный тип контента");
+  if (entityType === "PAGE") await repo.lockById("page", entityId, tx);
   const current = await repo.findUnique(
     resource.model,
     { where: { id: entityId } },
@@ -53,6 +55,7 @@ async function transitionEntityInTransaction(
   );
   if (!current)
     throw errors.notFound("CONTENT_NOT_FOUND", "Материал не найден");
+  if (entityType === "PAGE") checkLandingPage(actor, current.slug);
   const [toStatus, workflowAction, permission] = assertTransitionAllowed(
     current.status,
     action,

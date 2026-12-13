@@ -1,3 +1,8 @@
+const {
+  landingSlug,
+  landingPermission,
+  checkLandingPage,
+} = require("./landing-access");
 const repo = require("../repositories/content-repository");
 const { errors } = require("../errors/app-error");
 const {
@@ -221,14 +226,21 @@ function updateSeoDomain(domainId, input, actor) {
   );
 }
 
-async function deleteSeoDomain(domainId, confirmDomainName) {
+async function deleteSeoDomain(domainId, confirmDomainName, actor) {
   const domain = await getSeoDomain(domainId);
   if (normalizeDomain(confirmDomainName) !== domain.domainName.toLowerCase())
     throw errors.conflict(
       "DOMAIN_DELETE_CONFIRMATION_INVALID",
       "confirmDomainName не совпадает",
     );
-  await repo.delete("seoDomain", { where: { id: domainId } });
+  await repo.transaction(async (tx) => {
+    await repo.lockById("seoDomain", domainId, tx);
+    if (
+      await repo.count("page", { where: { domainId, slug: landingSlug } }, tx)
+    )
+      checkLandingPage(actor, landingSlug);
+    await repo.delete("seoDomain", { where: { id: domainId } }, tx);
+  });
 }
 
 function pageInput(input, patch = false) {
@@ -316,8 +328,10 @@ async function validatePageRefs(data) {
     throw errors.unprocessable("PAGE_TYPE_INACTIVE", "Тип страницы отключён");
 }
 
-async function listAdminPages(filters, pagination) {
-  const where = {};
+async function listAdminPages(filters, pagination, actor) {
+  const where = actor.permissions.has(landingPermission)
+    ? {}
+    : { slug: { not: landingSlug } };
   if (filters.domainId) where.domainId = id(filters.domainId, "domainId");
   if (filters.pageTypeId)
     where.pageTypeId = id(filters.pageTypeId, "pageTypeId");
@@ -348,16 +362,71 @@ async function listAdminPages(filters, pagination) {
   return { items, total };
 }
 
-async function getAdminPage(pageId) {
+async function getAdminPage(pageId, actor) {
   const result = await repo.findUnique("page", {
     where: { id: pageId },
     include: { domain: true, pageType: true },
   });
   if (!result) throw errors.notFound("PAGE_NOT_FOUND", "Страница не найдена");
+  checkLandingPage(actor, result.slug);
   return result;
 }
 
+async function ensureLandingPage(domain, actor) {
+  const requested = normalizeDomain(domain);
+  const primary = "molitvavoina.ru";
+  const lookup = (domainName) =>
+    repo.findFirst("page", {
+      where: {
+        slug: landingSlug,
+        domain: { domainName: { equals: domainName, mode: "insensitive" } },
+      },
+      include: { domain: true, pageType: true },
+    });
+  const existing =
+    (await lookup(requested)) ??
+    (requested !== primary ? await lookup(primary) : null);
+  if (existing) return existing;
+  const site =
+    (await repo.findFirst("seoDomain", {
+      where: { domainName: { equals: requested, mode: "insensitive" } },
+    })) ??
+    (await createSeoDomain(
+      { domainName: primary, robotsTxtAllow: true },
+      actor,
+    ));
+  const type = await repo.upsert("pageType", {
+    where: { code: "landing" },
+    update: {},
+    create: {
+      code: "landing",
+      name: "Лендинг",
+      createdByUserId: actor.userId,
+    },
+  });
+  try {
+    return await createPage(
+      {
+        domainId: String(site.id),
+        pageTypeId: String(type.id),
+        slug: landingSlug,
+        name: "Главный лендинг",
+        title: "Молитва Воина — соборная молитва онлайн",
+        description: "Управляемый контент главной страницы",
+        body: JSON.stringify({ schemaVersion: 1, entries: {}, rolePoints: [] }),
+      },
+      actor,
+    );
+  } catch (error) {
+    if (error.code !== "P2002") throw error;
+    const concurrent = await lookup(site.domainName);
+    if (!concurrent) throw error;
+    return concurrent;
+  }
+}
+
 async function createPage(input, actor) {
+  checkLandingPage(actor, input.slug);
   const data = pageInput(input);
   await validatePageRefs(data);
   return auditedCreate(
@@ -383,6 +452,7 @@ async function updatePage(pageId, input, actor) {
         "Контент страницы управляется через API ревизий",
       );
   }
+  checkLandingPage(actor, input.slug);
   const data = pageInput(input, true);
   await validatePageRefs(data);
   return versionedUpdate(
@@ -396,7 +466,7 @@ async function updatePage(pageId, input, actor) {
 
 const deletePage = (pageId, actor) =>
   deleteDraft("page", pageId, { entityType: "PAGE", actor });
-const renderPagePreview = (pageId) => getAdminPage(pageId);
+const renderPagePreview = getAdminPage;
 
 async function buildSitemap(domain) {
   const domainName = normalizeDomain(domain);
@@ -436,6 +506,7 @@ async function buildRobots(domain) {
 }
 
 module.exports = {
+  ensureLandingPage,
   resolvePublishedPage,
   listPageTypes,
   createPageType,

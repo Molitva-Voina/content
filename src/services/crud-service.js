@@ -1,3 +1,4 @@
+const { checkLandingPage } = require("./landing-access");
 const repo = require("../repositories/content-repository");
 const { errors } = require("../errors/app-error");
 const { writeWorkflowEvent } = require("./workflow-service");
@@ -38,6 +39,7 @@ async function versionedUpdate(
         options.notFoundCode ?? "CONTENT_NOT_FOUND",
         "Объект не найден",
       );
+    if (model === "page") checkLandingPage(options.actor, current.slug);
     if (current.updatedAt.getTime() !== expected.getTime()) {
       const error = errors.conflict(
         "CONTENT_VERSION_CONFLICT",
@@ -140,6 +142,20 @@ async function deleteDraft(model, id, options = {}) {
         itemType: options.entityType.toLowerCase(),
         status: current.status,
       });
+      if (model === "page") {
+        await repo.lockById(model, id, tx);
+        const page = await repo.findUnique(
+          model,
+          { where: { id }, select: { slug: true, status: true } },
+          tx,
+        );
+        if (!page || page.status !== current.status)
+          throw errors.conflict(
+            "CONTENT_VERSION_CONFLICT",
+            "Страница изменилась",
+          );
+        checkLandingPage(options.actor, page.slug);
+      }
       await repo.delete(model, { where: { id } }, tx);
     });
   } else {
