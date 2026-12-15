@@ -7,6 +7,7 @@ const {
 } = require("./crud-service");
 const { writeWorkflowEvent } = require("./workflow-service");
 const { string, integer, only, id } = require("../utils/validation");
+const { searchContains } = require("../utils/query");
 const {
   prayerInput,
   clean,
@@ -133,15 +134,27 @@ async function getPublishedPrayer(prayerId) {
   return result;
 }
 
+async function listPublishedPrayerOptions(pagination) {
+  const where = { status: "PUBLISHED", category: productionCategoryWhere };
+  const [items, total] = await Promise.all([
+    repo.findMany("prayerText", {
+      where,
+      select: { id: true, name: true, categoryId: true },
+      skip: pagination.skip,
+      take: pagination.limit,
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+    }),
+    repo.count("prayerText", { where }),
+  ]);
+  return { items, total };
+}
+
 async function searchPublishedPrayers(q, pagination) {
-  const query = string(q, "q", { required: true, min: 2, max: 200 });
+  const contains = searchContains(string(q, "q", { required: true, min: 2, max: 200 }));
   const where = {
     status: "PUBLISHED",
     category: productionCategoryWhere,
-    OR: [
-      { name: { contains: query, mode: "insensitive" } },
-      { body: { contains: query, mode: "insensitive" } },
-    ],
+    OR: [{ name: contains }, { body: contains }],
   };
   const [items, total] = await Promise.all([
     repo.findMany("prayerText", {
@@ -152,7 +165,7 @@ async function searchPublishedPrayers(q, pagination) {
       },
       skip: pagination.skip,
       take: pagination.limit,
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }, { id: "asc" }],
     }),
     repo.count("prayerText", { where }),
   ]);
@@ -536,6 +549,7 @@ module.exports = {
   getPublishedCategoryBySlug,
   listPublishedPrayersByCategory,
   getPublishedPrayer,
+  listPublishedPrayerOptions,
   searchPublishedPrayers,
   listAdminCategories,
   getAdminCategory,

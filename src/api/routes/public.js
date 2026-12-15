@@ -109,6 +109,15 @@ router.get(
   }),
 );
 router.get(
+  "/prayers/options",
+  publicCache(60),
+  asyncHandler(async (req, res) => {
+    assertQuery(req.query, ["page", "limit"]);
+    const pagination = parseQuery(req.query);
+    sendList(req, res, await prayers.listPublishedPrayerOptions(pagination), pagination);
+  }),
+);
+router.get(
   "/prayers/search",
   publicCache(30),
   asyncHandler(async (req, res) => {
