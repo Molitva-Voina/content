@@ -20,7 +20,7 @@ model ContactRequest {
   createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  occupationEntry Occupation?           @relation(fields: [occupationId], references: [id], onDelete: SetNull, map: "fk_content_contact_requests_occupation")
+  occupationEntry Occupation?           @relation(fields: [occupationId], references: [id], onUpdate: NoAction, onDelete: SetNull, map: "fk_content_contact_requests_occupation")
   events          ContactRequestEvent[]
 
   @@index([status, createdAt(sort: Desc)], map: "idx_content_contact_requests_queue")

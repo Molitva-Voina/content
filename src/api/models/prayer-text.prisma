@@ -19,8 +19,8 @@ model PrayerText {
   createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  category  PrayerCategory   @relation(fields: [categoryId], references: [id], onDelete: Restrict, map: "fk_content_prayer_texts_category")
-  importRun PrayerImportRun? @relation(fields: [importRunId], references: [id], onDelete: SetNull, map: "fk_content_prayer_texts_import_run")
+  category  PrayerCategory   @relation(fields: [categoryId], references: [id], onUpdate: NoAction, onDelete: Restrict, map: "fk_content_prayer_texts_category")
+  importRun PrayerImportRun? @relation(fields: [importRunId], references: [id], onUpdate: NoAction, onDelete: SetNull, map: "fk_content_prayer_texts_import_run")
 
   @@unique([importSourceKey, importSourceItemId], map: "uq_content_prayer_import_source_item")
   @@unique([importSourceKey, importNormalizedKey], map: "uq_content_prayer_import_normalized")
@@ -30,7 +30,7 @@ model PrayerText {
 }
 
 model PrayerImportRun {
-  id                 String        @id @default(uuid()) @db.Uuid
+  id                 String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   sourceKey          String        @map("source_key") @db.VarChar(200)
   sourceFilename     String?       @map("source_filename") @db.VarChar(255)
   sourceChecksum     String?       @map("source_checksum") @db.Char(64)

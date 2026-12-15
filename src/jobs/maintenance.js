@@ -1,17 +1,10 @@
+const { clearTimeout } = require("node:timers");
 const repo = require("../repositories/content-repository");
 const outbox = require("../services/outbox-service");
 const settings = require("../config/settings");
 const { logger } = require("../config/logger");
 const storage = require("../integrations/object-storage-client");
 const telemetry = require("../services/telemetry-service");
-
-const status = {
-  running: false,
-  lastStartedAt: null,
-  lastSucceededAt: null,
-  lastErrorAt: null,
-  lastOrphanAuditAt: null,
-};
 
 async function cleanupExpiredUploads() {
   const cutoff = new Date(
@@ -46,86 +39,154 @@ async function cleanupExpiredUploads() {
   return sessions.length;
 }
 
-async function auditOrphans() {
-  if (
-    status.lastOrphanAuditAt &&
-    Date.now() - status.lastOrphanAuditAt.getTime() <
-      settings.storage.orphanAuditIntervalMs
-  )
-    return 0;
-  const objects = await storage.listObjects("content/library/");
+async function* auditPages() {
   const cutoff = Date.now() - settings.storage.orphanGraceSeconds * 1000;
-  const candidates = objects.filter(
-    (item) => item.key && item.lastModified.getTime() < cutoff,
-  );
-  const assets = candidates.length
-    ? await repo.findMany("asset", {
-        where: { storageKey: { in: candidates.map((item) => item.key) } },
-        select: { storageKey: true },
-      })
-    : [];
-  const owned = new Set(assets.map((asset) => asset.storageKey));
-  const orphans = candidates.filter((item) => !owned.has(item.key));
-  for (const orphan of orphans)
-    await repo.transaction((tx) =>
-      outbox.record(tx, "content.storage.delete", {
-        storageKey: orphan.key,
-        reason: "orphan-audit",
-      }),
+  let count = 0;
+  for await (const page of storage.listObjectPages("content/library/")) {
+    const keys = page
+      .filter((item) => item.key && item.lastModified.getTime() < cutoff)
+      .map((item) => item.key);
+    telemetry.increment("content_storage_audit_keys_total", {}, page.length);
+    if (!keys.length) {
+      yield;
+      continue;
+    }
+    const links = await Promise.all(
+      ["asset", "uploadSession"].map((model) =>
+        repo.findMany(model, {
+          where: { storageKey: { in: keys } },
+          select: { storageKey: true },
+        }),
+      ),
     );
-  status.lastOrphanAuditAt = new Date();
-  telemetry.gauge("content_storage_orphans_found", orphans.length);
-  return orphans.length;
+    const owned = new Set(links.flat().map((row) => row.storageKey));
+    for (const storageKey of keys) {
+      if (owned.has(storageKey)) continue;
+      await repo.transaction((tx) =>
+        outbox.record(tx, "content.storage.delete", {
+          storageKey,
+          reason: "orphan-audit",
+        }),
+      );
+      count++;
+    }
+    yield;
+  }
+  telemetry.increment("content_storage_audit_passes_total");
+  telemetry.gauge("content_storage_orphans_found", count);
+  return count;
 }
 
-async function runOnce() {
-  status.running = true;
-  status.lastStartedAt = new Date();
+// Retain the continuation cursor between slices. A restart safely starts a new pass.
+let scan;
+async function auditOrphans(budgetMs = 30000) {
+  scan ??= auditPages();
+  const deadline = Date.now() + budgetMs;
   try {
-    await cleanupExpiredUploads();
-    await auditOrphans();
-    await outbox.publishPending();
-    await outbox.updateMetrics();
-    await repo.deleteMany("idempotencyRecord", {
-      where: { expiresAt: { lt: new Date() } },
-    });
-    await repo.deleteMany("rateLimitBucket", {
-      where: { expiresAt: { lt: new Date() } },
-    });
-    status.lastSucceededAt = new Date();
-    status.lastErrorAt = null;
+    do {
+      const page = await scan.next();
+      if (page.done) {
+        scan = null;
+        return page.value;
+      }
+    } while (Date.now() < deadline);
+    return null;
   } catch (error) {
-    status.lastErrorAt = new Date();
+    scan = null;
     throw error;
-  } finally {
-    status.running = false;
   }
 }
 
-function start() {
-  const execute = () =>
-    runOnce().catch((error) =>
-      logger.error({ err: error }, "Content maintenance failed"),
-    );
-  execute();
-  const timer = setInterval(execute, settings.storage.cleanupIntervalMs);
-  timer.unref();
-  return timer;
+const interval = settings.storage.cleanupIntervalMs;
+const tasks = {
+  publish: [
+    interval,
+    () => outbox.publishPending({ topic: { not: "content.storage.delete" } }),
+  ],
+  deleteObjects: [
+    interval,
+    () => outbox.publishPending({ topic: "content.storage.delete" }),
+  ],
+  metrics: [interval, () => outbox.updateMetrics()],
+  cleanup: [
+    interval,
+    async () => {
+      await cleanupExpiredUploads();
+      for (const model of ["idempotencyRecord", "rateLimitBucket"])
+        await repo.deleteMany(model, {
+          where: { expiresAt: { lt: new Date() } },
+        });
+    },
+  ],
+  audit: [settings.storage.orphanAuditIntervalMs, auditOrphans],
+};
+const running = new Map();
+const states = {};
+function runTask(job) {
+  if (running.has(job)) return running.get(job);
+  const state = (states[job] ??= {});
+  state.lastStartedAt = new Date();
+  const active = Promise.resolve()
+    .then(tasks[job][1])
+    .then(
+      (result) => {
+        if (job === "audit" && result === null) return;
+        state.lastSucceededAt = new Date();
+        state.lastErrorAt = null;
+        telemetry.gauge(
+          "content_job_last_success_timestamp_seconds",
+          Date.now() / 1000,
+          { job },
+        );
+      },
+      (err) => {
+        state.lastErrorAt = new Date();
+        telemetry.increment("content_job_failures_total", { job });
+        logger.error({ err, job }, "Content maintenance failed");
+      },
+    )
+    .finally(() => running.delete(job));
+  running.set(job, active);
+  return active;
 }
-
-function getStatus() {
-  const maxAge = settings.storage.cleanupIntervalMs * 3;
+function runOnce() {
+  return Promise.all(Object.keys(tasks).map(runTask));
+}
+function start() {
+  let stopped = false;
+  let nextAudit;
+  const timers = Object.entries(tasks)
+    .filter(([job]) => job !== "audit")
+    .map(([job, [ms]]) => {
+      runTask(job);
+      return setInterval(() => runTask(job), ms).unref();
+    });
+  const audit = async () => {
+    await runTask("audit");
+    if (!stopped)
+      nextAudit = setTimeout(audit, scan ? 1000 : tasks.audit[0]).unref();
+  };
+  audit();
   return {
-    ...status,
-    ready:
-      !settings.jobs.enabled ||
-      Boolean(
-        status.lastSucceededAt &&
-          Date.now() - status.lastSucceededAt.getTime() <= maxAge,
-      ),
+    stop: () => {
+      stopped = true;
+      clearTimeout(nextAudit);
+      timers.forEach(clearInterval);
+    },
+    drain: () => Promise.all(running.values()),
   };
 }
-
+function getStatus() {
+  const last = states.publish?.lastSucceededAt;
+  return {
+    ...states.publish,
+    jobs: states,
+    running: running.has("publish"),
+    ready:
+      !settings.jobs.enabled ||
+      Boolean(last && Date.now() - last.getTime() <= interval * 3),
+  };
+}
 module.exports = {
   auditOrphans,
   cleanupExpiredUploads,

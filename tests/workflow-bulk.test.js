@@ -4,7 +4,8 @@ const repo = require("../src/repositories/content-repository");
 const outbox = require("../src/services/outbox-service");
 const { transitionEntities } = require("../src/services/workflow-service");
 
-test("bulk workflow changes selected prayers in one transaction", async () => {
+test("bulk workflow changes selected prayers in one transaction", async (t) => {
+  t.mock.method(repo, "lockById", async () => true);
   const original = {
     transaction: repo.transaction,
     findUnique: repo.findUnique,
@@ -26,6 +27,7 @@ test("bulk workflow changes selected prayers in one transaction", async () => {
       return {
         id: args.where.id,
         categoryId: 9n,
+        updatedAt: new Date(),
         status: "DRAFT",
       };
     };
@@ -65,7 +67,8 @@ test("bulk workflow changes selected prayers in one transaction", async () => {
   }
 });
 
-test("bulk workflow archives and restores selected prayers", async () => {
+test("bulk workflow archives and restores selected prayers", async (t) => {
+  t.mock.method(repo, "lockById", async () => true);
   const original = {
     transaction: repo.transaction,
     findUnique: repo.findUnique,
@@ -86,6 +89,7 @@ test("bulk workflow archives and restores selected prayers", async () => {
       return {
         id: args.where.id,
         categoryId: 9n,
+        updatedAt: new Date(),
         status: statuses.get(String(args.where.id)),
       };
     };

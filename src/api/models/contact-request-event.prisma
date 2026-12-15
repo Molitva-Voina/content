@@ -8,7 +8,7 @@ model ContactRequestEvent {
   metadata         Json                  @default("{}") @db.JsonB
   createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  contactRequest ContactRequest @relation(fields: [contactRequestId], references: [id], onDelete: Cascade, map: "fk_content_contact_request_events_request")
+  contactRequest ContactRequest @relation(fields: [contactRequestId], references: [id], onUpdate: NoAction, onDelete: Cascade, map: "fk_content_contact_request_events_request")
 
   @@index([contactRequestId, createdAt(sort: Desc)], map: "idx_content_contact_request_events_request")
   @@map("contact_request_events")

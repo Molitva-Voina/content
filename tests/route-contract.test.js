@@ -3,13 +3,17 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
+const routes = path.resolve(__dirname, "../src/api/routes");
+const adminModules = fs
+  .readdirSync(routes)
+  .filter((name) => /^admin-.*\.js$/.test(name));
+
 test("every administrative route declares permission authorization", () => {
-  const source = fs.readFileSync(
-    path.resolve(__dirname, "../src/api/routes/admin.js"),
-    "utf8",
-  );
+  const source = adminModules
+    .map((name) => fs.readFileSync(path.join(routes, name), "utf8"))
+    .join("\n");
   const declarations = source.match(
-    /router\.(?:get|post|patch|delete)\([\s\S]*?\n\);/g,
+    /router\.(?:get|post|patch|delete)\([\s\S]*?\n  \);/g,
   );
   assert.ok(declarations.length > 40);
   for (const declaration of declarations) {
@@ -33,7 +37,7 @@ test("every implemented API route exists in OpenAPI", () => {
   );
   const routeFiles = [
     ["public.js", "/api/v1"],
-    ["admin.js", "/api/v1/admin"],
+    ...adminModules.map((name) => [name, "/api/v1/admin"]),
     ["internal.js", "/api/v1/internal"],
   ];
   for (const [filename, prefix] of routeFiles) {

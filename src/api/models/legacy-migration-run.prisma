@@ -1,5 +1,5 @@
 model LegacyMigrationRun {
-  id                 String    @id @default(uuid()) @db.Uuid
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   sourceSystem       String    @map("source_system") @db.VarChar(50)
   sourceFilename     String    @map("source_filename") @db.VarChar(500)
   sourceChecksum     String    @map("source_checksum") @db.Char(64)

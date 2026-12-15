@@ -1,6 +1,6 @@
 model OutboxEvent {
   id          BigInt    @id @default(autoincrement()) @db.BigInt
-  eventId     String    @unique(map: "outbox_events_event_id_key") @default(uuid()) @map("event_id") @db.Uuid
+  eventId     String    @unique(map: "outbox_events_event_id_key") @default(dbgenerated("gen_random_uuid()")) @map("event_id") @db.Uuid
   topic       String    @db.VarChar(150)
   payload     Json      @db.JsonB
   status      String    @default("PENDING") @db.VarChar(16)
@@ -11,6 +11,7 @@ model OutboxEvent {
   lastError   String?   @map("last_error")
 
   @@index([status, availableAt, id], map: "idx_content_outbox_pending")
+  @@index([topic, status, availableAt, id], map: "idx_content_outbox_topic_pending")
   @@map("outbox_events")
   @@schema("content")
 }

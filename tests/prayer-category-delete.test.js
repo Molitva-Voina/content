@@ -13,6 +13,7 @@ const actor = {
 
 const withMocks = async (current, work) => {
   const original = {
+    lockById: repo.lockById,
     findUnique: repo.findUnique,
     transaction: repo.transaction,
     create: repo.create,
@@ -22,7 +23,19 @@ const withMocks = async (current, work) => {
   const tx = { name: "category-delete-transaction" };
   const deleted = [];
   try {
-    repo.findUnique = async () => current;
+    let locked = false;
+    repo.lockById = async (model, id, client) => {
+      assert.equal(client, tx);
+      assert.equal(model, "prayerCategory");
+      assert.equal(id, current.id);
+      locked = true;
+      return true;
+    };
+    repo.findUnique = async (_model, _args, client) => {
+      assert.equal(client, tx);
+      assert.ok(locked);
+      return { ...current, updatedAt: new Date() };
+    };
     repo.transaction = async (callback) => callback(tx);
     repo.create = async (_model, args, client) => {
       assert.equal(client, tx);
@@ -31,13 +44,14 @@ const withMocks = async (current, work) => {
     repo.delete = async (model, args, client) => {
       assert.equal(client, tx);
       deleted.push({ model, id: args.where.id });
-      return current;
+      return { ...current, updatedAt: new Date() };
     };
     outbox.recordDomainEvent = async (client) => {
       assert.equal(client, tx);
     };
     await work(deleted);
   } finally {
+    repo.lockById = original.lockById;
     repo.findUnique = original.findUnique;
     repo.transaction = original.transaction;
     repo.create = original.create;

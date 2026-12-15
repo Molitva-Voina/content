@@ -66,16 +66,29 @@ async function deliver(event) {
     return;
   }
   if (event.topic === "content.storage.delete") {
-    const deleted = await storage.deleteObject(event.payload.storageKey);
+    const { storageKey, reason } = event.payload;
+    if (reason === "orphan-audit") {
+      const owned = await Promise.all(
+        ["asset", "uploadSession"].map((model) =>
+          repo.findFirst(model, {
+            where: { storageKey },
+            select: { id: true },
+          }),
+        ),
+      );
+      if (owned.some(Boolean)) return;
+    }
+    const deleted = await storage.deleteObject(storageKey);
     if (!deleted) throw new Error("Object storage did not delete the object");
     return;
   }
   throw new Error(`Unsupported outbox topic: ${event.topic}`);
 }
 
-async function publishPending() {
+async function publishPending(filter = {}) {
   const candidates = await repo.findMany("outboxEvent", {
     where: {
+      ...filter,
       status: { in: ["PENDING", "PROCESSING"] },
       availableAt: { lte: new Date() },
     },
@@ -87,6 +100,7 @@ async function publishPending() {
     const claimed = await repo.updateMany("outboxEvent", {
       where: {
         id: candidate.id,
+        attempts: candidate.attempts,
         status: { in: ["PENDING", "PROCESSING"] },
         availableAt: { lte: new Date() },
       },
@@ -99,12 +113,18 @@ async function publishPending() {
       },
     });
     if (!claimed.count) continue;
+    const lease = {
+      id: candidate.id,
+      status: "PROCESSING",
+      attempts: candidate.attempts + 1,
+    };
     try {
       await deliver(candidate);
-      await repo.update("outboxEvent", {
-        where: { id: candidate.id },
+      const settled = await repo.updateMany("outboxEvent", {
+        where: lease,
         data: { status: "COMPLETED", completedAt: new Date(), lastError: null },
       });
+      if (!settled.count) continue;
       telemetry.increment("content_outbox_completed_total", {
         channel: candidate.topic.startsWith("rabbitmq:")
           ? "event"
@@ -114,14 +134,15 @@ async function publishPending() {
       });
     } catch (error) {
       const delaySeconds = Math.min(300, 2 ** Math.min(candidate.attempts, 8));
-      await repo.update("outboxEvent", {
-        where: { id: candidate.id },
+      const settled = await repo.updateMany("outboxEvent", {
+        where: lease,
         data: {
           status: "PENDING",
           availableAt: new Date(Date.now() + delaySeconds * 1000),
           lastError: String(error.message).slice(0, 2000),
         },
       });
+      if (!settled.count) continue;
       logger.warn(
         {
           err: error,

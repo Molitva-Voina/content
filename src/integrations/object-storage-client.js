@@ -277,19 +277,15 @@ const decodeXml = (value) =>
     .replace(/&apos;/g, "'")
     .replace(/&amp;/g, "&");
 
-async function listObjects(prefix, maxKeys = 5000) {
+async function* listObjectPages(prefix) {
   assertOwnedKey(prefix);
-  const objects = [];
   let continuationToken;
   do {
     const url = new URL(settings.storage.endpoint);
     url.pathname = `${url.pathname.replace(/\/$/, "")}/${encode(settings.storage.bucket)}`;
     url.searchParams.set("list-type", "2");
     url.searchParams.set("prefix", prefix);
-    url.searchParams.set(
-      "max-keys",
-      String(Math.min(1000, maxKeys - objects.length)),
-    );
+    url.searchParams.set("max-keys", "1000");
     if (continuationToken)
       url.searchParams.set("continuation-token", continuationToken);
     const response = await signedFetch(url, "GET");
@@ -299,8 +295,8 @@ async function listObjects(prefix, maxKeys = 5000) {
         "Не удалось выполнить orphan audit",
       );
     const xml = await response.text();
-    objects.push(
-      ...[...xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)].map((match) => {
+    const objects = [...xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)].map(
+      (match) => {
         const keyMatch = /<Key>([\s\S]*?)<\/Key>/.exec(match[1]);
         const modifiedMatch = /<LastModified>([\s\S]*?)<\/LastModified>/.exec(
           match[1],
@@ -309,13 +305,18 @@ async function listObjects(prefix, maxKeys = 5000) {
           key: decodeXml(keyMatch?.[1] ?? ""),
           lastModified: new Date(modifiedMatch?.[1] ?? 0),
         };
-      }),
+      },
     );
     const next =
       /<NextContinuationToken>([\s\S]*?)<\/NextContinuationToken>/.exec(xml);
-    continuationToken = next ? decodeXml(next[1]) : undefined;
-  } while (continuationToken && objects.length < maxKeys);
-  return objects;
+    const token = next ? decodeXml(next[1]) : undefined;
+    if (token && token === continuationToken)
+      throw new Error("Repeated object storage cursor");
+    if (!token && /<IsTruncated>true<\/IsTruncated>/.test(xml))
+      throw new Error("Missing object storage cursor");
+    continuationToken = token;
+    yield objects;
+  } while (continuationToken);
 }
 
 function createUploadRequest(key, contentType, checksumSha256) {
@@ -342,7 +343,7 @@ module.exports = {
   deleteObject,
   copyObject,
   quarantineObject,
-  listObjects,
+  listObjectPages,
   createUploadRequest,
   createUploadUrl: (key) =>
     presign(key, "PUT", settings.storage.uploadUrlTtlSeconds),

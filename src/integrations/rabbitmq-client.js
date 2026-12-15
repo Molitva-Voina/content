@@ -71,7 +71,7 @@ async function publish(routingKey, envelope) {
       contentEncoding: "utf-8",
       messageId: envelope.eventId,
       correlationId: envelope.correlationId,
-      timestamp: Date.parse(envelope.occurredAt),
+      timestamp: Math.floor(Date.parse(envelope.occurredAt) / 1000),
       type: envelope.eventType,
       appId: "content",
     });

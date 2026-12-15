@@ -36,6 +36,21 @@ function writeWorkflowEvent(client, event) {
   return repo.create("workflowEvent", { data: event }, client);
 }
 
+// Acquire locks in one order, then apply transitions in the caller's order.
+async function lockWorkflowRows(tx, entityType, ids, action) {
+  const resource = resources[entityType];
+  if (!resource)
+    throw errors.badRequest("ENTITY_TYPE_INVALID", "Неизвестный тип контента");
+  if (entityType === "LEGAL_DOCUMENT" && action === "publish") {
+    // Publishing also archives a different row. Serialize these rare multi-version writes.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('content.legal.publish'))`;
+  }
+  for (const id of [...ids].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+    if (!(await repo.lockById(resource.model, id, tx)))
+      throw errors.notFound("CONTENT_NOT_FOUND", "Материал не найден");
+  }
+}
+
 async function transitionEntityInTransaction(
   tx,
   entityType,
@@ -45,9 +60,6 @@ async function transitionEntityInTransaction(
   actor,
 ) {
   const resource = resources[entityType];
-  if (!resource)
-    throw errors.badRequest("ENTITY_TYPE_INVALID", "Неизвестный тип контента");
-  if (entityType === "PAGE") await repo.lockById("page", entityId, tx);
   const current = await repo.findUnique(
     resource.model,
     { where: { id: entityId } },
@@ -174,19 +186,24 @@ async function transitionEntityInTransaction(
       tx,
     );
     for (const old of published) {
-      await repo.update(
+      await repo.lockById("legalDocument", old.id, tx);
+      const locked = await repo.findUnique(
         "legalDocument",
-        {
-          where: { id: old.id },
-          data: {
-            status: "ARCHIVED",
-            archivedAt: now,
-            archivedByUserId: actor.userId,
-            updatedByUserId: actor.userId,
-          },
-        },
+        { where: { id: old.id } },
         tx,
       );
+      if (
+        !locked ||
+        locked.code !== current.code ||
+        locked.status !== "PUBLISHED"
+      )
+        continue;
+      await repo.transition(tx, "legalDocument", locked, {
+        status: "ARCHIVED",
+        archivedAt: now,
+        archivedByUserId: actor.userId,
+        updatedByUserId: actor.userId,
+      });
       await writeWorkflowEvent(tx, {
         entityType,
         entityId: old.id,
@@ -205,11 +222,7 @@ async function transitionEntityInTransaction(
     }
   }
 
-  const updated = await repo.update(
-    resource.model,
-    { where: { id: entityId }, data },
-    tx,
-  );
+  const updated = await repo.transition(tx, resource.model, current, data);
   await writeWorkflowEvent(tx, {
     entityType: resource.entityType,
     entityId,
@@ -235,16 +248,17 @@ async function transitionEntityInTransaction(
 }
 
 async function transitionEntity(entityType, entityId, action, comment, actor) {
-  return repo.transaction((tx) =>
-    transitionEntityInTransaction(
+  return repo.transaction(async (tx) => {
+    await lockWorkflowRows(tx, entityType, [entityId], action);
+    return transitionEntityInTransaction(
       tx,
       entityType,
       entityId,
       action,
       comment,
       actor,
-    ),
-  );
+    );
+  });
 }
 
 async function transitionEntities(
@@ -263,6 +277,7 @@ async function transitionEntities(
       "Для пакетной операции выберите от 1 до 200 материалов",
     );
   return repo.transaction(async (tx) => {
+    await lockWorkflowRows(tx, entityType, uniqueIds, action);
     const updated = [];
     for (const entityId of uniqueIds) {
       updated.push(

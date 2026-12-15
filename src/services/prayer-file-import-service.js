@@ -487,35 +487,46 @@ async function importFile(buffer, options, actor) {
     .digest("hex");
   const dataset =
     actualMime === JSON_MIME ? parseJson(buffer) : parseDocxPrayerTree(buffer);
+  const parameters = {};
+  for (const field of ["dryRun", "mode", "publicationPolicy"]) {
+    const query = options[field];
+    const body = dataset?.[field];
+    if (query !== undefined && body !== undefined && query !== body)
+      throw errors.badRequest(
+        "PRAYER_IMPORT_OPTIONS_CONFLICT",
+        `Параметр ${field} различается в запросе и файле`,
+      );
+    parameters[field] = query ?? body;
+  }
+  if (parameters.dryRun !== undefined && typeof parameters.dryRun !== "boolean")
+    throw errors.badRequest("VALIDATION_FAILED", "dryRun должен быть boolean");
   const sourceFilename = cleanText(
     options.sourceFilename ??
+      dataset?.sourceFilename ??
       (actualMime === JSON_MIME ? "import.json" : "import.docx"),
     "sourceFilename",
     255,
   );
   const sourceKey = cleanText(
-    options.sourceKey ?? `sha256:${sourceChecksum}`,
+    options.sourceKey ?? dataset?.sourceKey ?? `sha256:${sourceChecksum}`,
     "sourceKey",
     200,
   );
-  if (dataset.categoryId && Array.isArray(dataset.items)) {
+  const metadata = { ...parameters, sourceFilename, sourceKey, sourceChecksum };
+  if (dataset?.planVersion === 1)
+    return require("./prayer-plan-service").importPlan(
+      dataset,
+      { ...metadata, idempotencyKey: options.idempotencyKey },
+      actor,
+    );
+  if (dataset?.categoryId && Array.isArray(dataset.items)) {
     return catalog.importPrayers(
-      { ...dataset, sourceFilename, sourceKey, sourceChecksum },
+      { ...dataset, ...metadata },
       actor,
       options.idempotencyKey,
     );
   }
-  return importTree(
-    dataset,
-    {
-      ...options,
-      actualMime,
-      sourceChecksum,
-      sourceFilename,
-      sourceKey,
-    },
-    actor,
-  );
+  return importTree(dataset, { ...options, ...metadata, actualMime }, actor);
 }
 
 module.exports = {

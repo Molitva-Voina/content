@@ -109,24 +109,27 @@ async function auditedCreate(model, data, entityType, actor, include) {
 }
 
 async function deleteDraft(model, id, options = {}) {
-  const current = await repo.findUnique(model, {
-    where: { id },
-    include: options.include,
-  });
-  if (!current)
-    throw errors.notFound(
-      options.notFoundCode ?? "CONTENT_NOT_FOUND",
-      "Объект не найден",
+  return repo.transaction(async (tx) => {
+    await repo.lockById(model, id, tx);
+    const current = await repo.findUnique(
+      model,
+      { where: { id }, include: options.include },
+      tx,
     );
-  const allowedStatuses = options.allowedStatuses ?? ["DRAFT"];
-  if (!allowedStatuses.includes(current.status))
-    throw errors.conflict(
-      "DELETE_STATE_INVALID",
-      options.invalidStateMessage ?? "Удалить можно только черновик",
-    );
-  if (options.assert) await options.assert(current);
-  if (options.entityType && options.actor) {
-    await repo.transaction(async (tx) => {
+    if (!current)
+      throw errors.notFound(
+        options.notFoundCode ?? "CONTENT_NOT_FOUND",
+        "Объект не найден",
+      );
+    if (model === "page") checkLandingPage(options.actor, current.slug);
+    const allowedStatuses = options.allowedStatuses ?? ["DRAFT"];
+    if (!allowedStatuses.includes(current.status))
+      throw errors.conflict(
+        "DELETE_STATE_INVALID",
+        options.invalidStateMessage ?? "Удалить можно только черновик",
+      );
+    if (options.assert) await options.assert(current, tx);
+    if (options.entityType && options.actor) {
       await writeWorkflowEvent(tx, {
         entityType: options.entityType,
         entityId: id,
@@ -142,25 +145,9 @@ async function deleteDraft(model, id, options = {}) {
         itemType: options.entityType.toLowerCase(),
         status: current.status,
       });
-      if (model === "page") {
-        await repo.lockById(model, id, tx);
-        const page = await repo.findUnique(
-          model,
-          { where: { id }, select: { slug: true, status: true } },
-          tx,
-        );
-        if (!page || page.status !== current.status)
-          throw errors.conflict(
-            "CONTENT_VERSION_CONFLICT",
-            "Страница изменилась",
-          );
-        checkLandingPage(options.actor, page.slug);
-      }
-      await repo.delete(model, { where: { id } }, tx);
-    });
-  } else {
-    await repo.delete(model, { where: { id } });
-  }
+    }
+    await repo.deleteVersion(tx, model, current);
+  });
 }
 
 module.exports = { versionedUpdate, auditedCreate, deleteDraft };

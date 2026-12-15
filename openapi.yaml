@@ -302,7 +302,10 @@ paths:
             in: query,
             schema: { type: string, enum: [DRAFT, PUBLISHED], default: DRAFT },
           }
-        - { name: dryRun, in: query, schema: { type: boolean, default: false } }
+        - name: dryRun
+          in: query
+          description: Предпросмотр сохраняет только журнал запуска. Если dryRun, mode или publicationPolicy переданы и в JSON, и в запросе, значения должны совпадать.
+          schema: { type: boolean, default: false }
       requestBody:
         required: true
         content:

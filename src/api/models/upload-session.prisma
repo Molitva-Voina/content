@@ -12,7 +12,7 @@ model UploadSession {
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   completedAt       DateTime? @map("completed_at") @db.Timestamptz(6)
 
-  completedAsset Asset? @relation(fields: [completedAssetId], references: [id], onDelete: Restrict, map: "fk_content_upload_sessions_asset")
+  completedAsset Asset? @relation(fields: [completedAssetId], references: [id], onUpdate: NoAction, onDelete: Restrict, map: "fk_content_upload_sessions_asset")
 
   @@index([expiresAt], map: "idx_content_upload_sessions_expiry")
   @@map("upload_sessions")

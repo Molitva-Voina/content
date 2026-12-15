@@ -61,12 +61,13 @@ async function start() {
 
 function shutdown(signal) {
   logger.info({ event: "shutdown_started", signal }, "Остановка Content");
-  if (jobsTimer) clearInterval(jobsTimer);
+  if (jobsTimer) jobsTimer.stop();
   if (!server) {
     process.exit(0);
     return;
   }
   server.close(async () => {
+    await jobsTimer?.drain();
     await rabbitmq.close();
     await prisma.$disconnect();
     logger.info({ event: "shutdown_completed", signal }, "Content остановлен");

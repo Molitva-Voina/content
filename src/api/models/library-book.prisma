@@ -15,9 +15,9 @@ model LibraryBook {
   createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  cover    Asset?           @relation("LibraryBookCover", fields: [coverAssetId], references: [id], onDelete: Restrict, map: "fk_content_library_books_cover")
-  document Asset?           @relation("LibraryBookDocument", fields: [documentAssetId], references: [id], onDelete: Restrict, map: "fk_content_library_books_document")
-  category LibraryCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull, map: "fk_content_library_books_category")
+  cover    Asset?           @relation("LibraryBookCover", fields: [coverAssetId], references: [id], onUpdate: NoAction, onDelete: Restrict, map: "fk_content_library_books_cover")
+  document Asset?           @relation("LibraryBookDocument", fields: [documentAssetId], references: [id], onUpdate: NoAction, onDelete: Restrict, map: "fk_content_library_books_document")
+  category LibraryCategory? @relation(fields: [categoryId], references: [id], onUpdate: NoAction, onDelete: SetNull, map: "fk_content_library_books_category")
 
   @@index([status, updatedAt(sort: Desc)], map: "idx_content_library_books_admin")
   @@index([categoryId, status, publishedAt(sort: Desc)], map: "idx_content_library_books_category")

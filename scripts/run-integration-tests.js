@@ -9,7 +9,12 @@ if (!process.env.TEST_DATABASE_URL) {
 
 const result = spawnSync(
   process.execPath,
-  ["--test", "tests/repository.integration.test.js"],
+  [
+    "--test",
+    "--test-concurrency=1",
+    "tests/repository.integration.test.js",
+    "tests/catalog.integration.test.js",
+  ],
   {
     env: process.env,
     stdio: "inherit",
