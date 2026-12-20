@@ -414,3 +414,32 @@ test(
     }
   },
 );
+
+test(
+  "fulfilled request email renders the group and topic safely in both formats",
+  { skip: !enabled },
+  async () => {
+    const {
+      getActiveTemplateByCode,
+      render,
+    } = require("../src/services/email-template-service");
+    const template = await getActiveTemplateByCode(
+      "prayer.request-fulfilled",
+      "ru",
+    );
+    const values = { groupName: "Храм <Свет>", topicName: "О здравии" };
+    const rendered = render(template, values);
+    assert.match(rendered.subject, /прошение о молитве удовлетворено/);
+    assert.match(rendered.bodyHtml, /Храм &lt;Свет&gt;/);
+    assert.match(rendered.bodyText, /Храм <Свет>/);
+    for (const body of [rendered.bodyHtml, rendered.bodyText]) {
+      assert.match(body, /О здравии/);
+      assert.match(body, /prayer-requests#my-prayer-requests/);
+      assert.doesNotMatch(body, /\{\{/);
+    }
+    assert.throws(
+      () => render(template, { ...values, customText: "private" }),
+      { code: "TEMPLATE_VARIABLE_UNKNOWN" },
+    );
+  },
+);
