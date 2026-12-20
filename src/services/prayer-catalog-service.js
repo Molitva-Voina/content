@@ -1034,7 +1034,29 @@ async function reorderPrayers(items, actor) {
 const deletePrayer = (prayerId, actor) =>
   deleteDraft("prayerText", prayerId, { entityType: "PRAYER_TEXT", actor });
 
+// Index for discovery cards. Full text remains on the individual prayer page.
+async function listPrayerCards(pagination) {
+  const where = { status: "PUBLISHED", category: productionCategoryWhere };
+  const [items, total] = await Promise.all([
+    repo.findMany("prayerText", {
+      where,
+      select: {
+        id: true,
+        name: true,
+        tagIds: true,
+        category: { select: { id: true, name: true, slug: true } },
+      },
+      skip: pagination.skip,
+      take: pagination.limit,
+      orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+    }),
+    repo.count("prayerText", { where }),
+  ]);
+  return { items, total };
+}
+
 module.exports = {
+  listPrayerCards,
   listPublishedCategories,
   getPublishedCategoryBySlug,
   listPublishedPrayersByCategory,

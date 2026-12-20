@@ -102,6 +102,14 @@ paths:
         tags: [Prayer catalog],
         summary: Поиск опубликованных молитв,
       }
+  /api/v1/prayers/cards:
+    get:
+      <<: *public
+      tags: [Prayer catalog]
+      summary: Названия, категории и теги опубликованных молитв без текстов
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
   /api/v1/prayers/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -113,13 +121,25 @@ paths:
       summary: Общие теги сообществ, молитв и книг
       description: Для назначения передайте в tagIds до пяти различных числовых id при создании или изменении объекта. Пустой массив снимает теги.
   /api/v1/library/books:
-    parameters: [*tagFilter]
+    parameters:
+      - *tagFilter
+      - { name: readers, in: query, schema: { type: string, enum: [30d] } }
     get: { <<: *public, tags: [Library], summary: Опубликованные книги }
   /api/v1/library/categories:
     get: { <<: *public, tags: [Library], summary: Категории библиотеки }
   /api/v1/library/books/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get: { <<: *public, tags: [Library], summary: Опубликованная книга }
+  /api/v1/library/books/{id}/read:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [Library]
+      summary: Учесть просмотр опубликованной книги текущим пользователем
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
   /api/v1/library/books/{id}/cover:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:

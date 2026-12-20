@@ -187,6 +187,31 @@ async function deleteCategory(categoryId) {
   await repo.delete("libraryCategory", { where: { id: categoryId } });
 }
 
+const readerCutoff = () => new Date(Date.now() - 30 * 86400000);
+
+async function recordBookRead(bookId, userId) {
+  await repo.transaction(async (tx) => {
+    const book = await tx.libraryBook.findFirst({
+      where: {
+        id: bookId,
+        status: "PUBLISHED",
+        documentAssetId: { not: null },
+      },
+      select: { id: true },
+    });
+    if (!book) throw errors.notFound();
+    await tx.libraryBookReader.deleteMany({
+      where: { lastReadAt: { lt: readerCutoff() } },
+    });
+    const lastReadAt = new Date();
+    await tx.libraryBookReader.upsert({
+      where: { bookId_userId: { bookId, userId } },
+      create: { bookId, userId, lastReadAt },
+      update: { lastReadAt },
+    });
+  });
+}
+
 async function listPublishedBooks(filters, pagination) {
   const where = { status: "PUBLISHED", ...tagFilter(filters.tagId) };
   if (filters.category) where.category = { slug: filters.category, isActive: true };
@@ -198,13 +223,31 @@ async function listPublishedBooks(filters, pagination) {
   const [items, total] = await Promise.all([
     repo.findMany("libraryBook", {
       where,
-      select: publicBookSelect,
+      select:
+        filters.readers === "30d"
+          ? {
+              ...publicBookSelect,
+              _count: {
+                select: {
+                  readers: { where: { lastReadAt: { gte: readerCutoff() } } },
+                },
+              },
+            }
+          : publicBookSelect,
       skip: pagination.skip,
       take: pagination.limit,
       orderBy: [{ [pagination.sort]: pagination.order }, { id: "asc" }],
     }),
     repo.count("libraryBook", { where }),
   ]);
+  if (filters.readers === "30d")
+    return {
+      items: items.map(({ _count, ...book }) => ({
+        ...book,
+        readerCount: _count.readers,
+      })),
+      total,
+    };
   return { items, total };
 }
 
@@ -643,6 +686,7 @@ async function createAssetPublicUrl(assetId) {
 }
 
 module.exports = {
+  recordBookRead,
   listCategories,
   createCategory,
   updateCategory,

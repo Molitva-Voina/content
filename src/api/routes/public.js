@@ -128,6 +128,15 @@ router.get(
   }),
 );
 router.get(
+  "/prayers/cards",
+  publicCache(60),
+  asyncHandler(async (req, res) => {
+    assertQuery(req.query, ["page", "limit"]);
+    const pagination = parseQuery(req.query);
+    sendList(req, res, await prayers.listPrayerCards(pagination), pagination);
+  }),
+);
+router.get(
   "/prayers/:id",
   publicCache(60),
   asyncHandler(async (req, res) =>
@@ -207,7 +216,7 @@ router.get(
   publicCache(60),
   asyncHandler(async (req, res) => {
     const pagination = parseQuery(req.query, {
-      filters: ["q", "category", "tagId"],
+      filters: ["q", "category", "tagId", "readers"],
       sorts: ["publishedAt", "name", "createdAt"],
       defaultSort: "publishedAt",
     });
@@ -217,6 +226,20 @@ router.get(
       await library.listPublishedBooks(req.query, pagination),
       pagination,
     );
+  }),
+);
+router.post(
+  "/library/books/:id/read",
+  noStore,
+  authenticate,
+  rateLimit({
+    windowMs: 60 * 1000,
+    max: 30,
+    key: (req) => "book:" + req.actor.userId,
+  }),
+  asyncHandler(async (req, res) => {
+    await library.recordBookRead(id(req.params.id), req.actor.userId);
+    res.json(success(req, { recorded: true }));
   }),
 );
 router.get(

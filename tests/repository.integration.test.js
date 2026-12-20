@@ -358,3 +358,59 @@ test(
     }
   },
 );
+
+test(
+  "public reading counts unique readers, ignores expired reads and hides identities",
+  { skip: !enabled },
+  async () => {
+    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+    const { prisma } = require("../src/config/prisma");
+    const library = require("../src/services/library-service");
+    const name = "reader-" + Date.now();
+    const asset = await prisma.asset.create({
+      data: {
+        kind: "BOOK_DOCUMENT",
+        storageKey: name,
+        originalFilename: name + ".pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 12n,
+        checksumSha256: "f".repeat(64),
+        uploadedByUserId: 1n,
+      },
+    });
+    try {
+      const { id } = await prisma.libraryBook.create({
+        data: { name, documentAssetId: asset.id, createdByUserId: 1n },
+      });
+      await assert.rejects(library.recordBookRead(id, 1n), { statusCode: 404 });
+      await prisma.libraryBook.update({
+        where: { id },
+        data: {
+          status: "PUBLISHED",
+          publishedAt: new Date(),
+          publishedByUserId: 1n,
+        },
+      });
+      const counts = async () =>
+        (
+          await library.listPublishedBooks(
+            { q: name, readers: "30d" },
+            { skip: 0, limit: 10, sort: "name", order: "asc" },
+          )
+        ).items[0];
+      for (const user of [1n, 1n, 2n]) await library.recordBookRead(id, user);
+      const book = await counts();
+      assert.equal(book.readerCount, 2);
+      assert.ok(!("readers" in book || "_count" in book));
+      await prisma.libraryBookReader.updateMany({
+        where: { bookId: id, userId: 2n },
+        data: { lastReadAt: new Date(0) },
+      });
+      assert.equal((await counts()).readerCount, 1);
+    } finally {
+      await prisma.libraryBook.deleteMany({ where: { name } });
+      await prisma.asset.delete({ where: { id: asset.id } });
+      await prisma.$disconnect();
+    }
+  },
+);

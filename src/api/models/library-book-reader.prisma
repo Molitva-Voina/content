@@ -1,0 +1,10 @@
+model LibraryBookReader {
+  bookId BigInt @map("book_id")
+  userId BigInt @map("user_id")
+  lastReadAt DateTime @map("last_read_at") @db.Timestamptz(6)
+  book LibraryBook @relation(fields: [bookId], references: [id], onDelete: Cascade, map: "fk_library_reader_book")
+  @@id([bookId, userId])
+  @@index([lastReadAt], map: "idx_content_reader_date")
+  @@map("library_book_readers")
+  @@schema("content")
+}
