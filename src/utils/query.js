@@ -42,4 +42,10 @@ const pageMeta = (page, limit, total) => ({
   totalPages: Math.ceil(total / limit),
 });
 
-module.exports = { parseQuery, pageMeta };
+// Prisma contains uses ILIKE on PostgreSQL. Treat user input literally.
+const searchContains = (value) => ({
+  contains: value.replace(/[\\%_]/g, "\\$&"),
+  mode: "insensitive",
+});
+
+module.exports = { parseQuery, pageMeta, searchContains };

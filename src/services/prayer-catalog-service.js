@@ -9,6 +9,7 @@ const {
 const { writeWorkflowEvent } = require("./workflow-service");
 const { string, integer, only, id } = require("../utils/validation");
 const { sanitizeRichTextHtml, hash } = require("../utils/content");
+const { searchContains } = require("../utils/query");
 
 const statuses = ["DRAFT", "IN_REVIEW", "REJECTED", "PUBLISHED", "ARCHIVED"];
 const publicCategoryFields = {
@@ -242,6 +243,21 @@ async function getPublishedPrayer(prayerId) {
   return result;
 }
 
+async function listPublishedPrayerOptions(pagination) {
+  const where = { status: "PUBLISHED", category: productionCategoryWhere };
+  const [items, total] = await Promise.all([
+    repo.findMany("prayerText", {
+      where,
+      select: { id: true, name: true, categoryId: true },
+      skip: pagination.skip,
+      take: pagination.limit,
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+    }),
+    repo.count("prayerText", { where }),
+  ]);
+  return { items, total };
+}
+
 async function searchPublishedPrayers(q, pagination, tagId) {
   const query = string(q, "q", { required: tagId === undefined, min: 2, max: 200 });
   const where = {
@@ -249,11 +265,10 @@ async function searchPublishedPrayers(q, pagination, tagId) {
     category: productionCategoryWhere,
     ...tagFilter(tagId),
   };
-  if (query)
-    where.OR = [
-      { name: { contains: query, mode: "insensitive" } },
-      { body: { contains: query, mode: "insensitive" } },
-    ];
+  if (query) {
+    const contains = searchContains(query);
+    where.OR = [{ name: contains }, { body: contains }];
+  }
   const [items, total] = await Promise.all([
     repo.findMany("prayerText", {
       where,
@@ -1061,6 +1076,7 @@ module.exports = {
   getPublishedCategoryBySlug,
   listPublishedPrayersByCategory,
   getPublishedPrayer,
+  listPublishedPrayerOptions,
   searchPublishedPrayers,
   listAdminCategories,
   getAdminCategory,

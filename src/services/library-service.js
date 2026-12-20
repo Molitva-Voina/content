@@ -13,6 +13,7 @@ const {
   deleteDraft,
 } = require("./crud-service");
 const { only, string, id, enumValue, integer, boolean } = require("../utils/validation");
+const { searchContains } = require("../utils/query");
 const outbox = require("./outbox-service");
 const telemetry = require("./telemetry-service");
 
@@ -215,11 +216,10 @@ async function recordBookRead(bookId, userId) {
 async function listPublishedBooks(filters, pagination) {
   const where = { status: "PUBLISHED", ...tagFilter(filters.tagId) };
   if (filters.category) where.category = { slug: filters.category, isActive: true };
-  if (filters.q)
-    where.OR = [
-      { name: { contains: filters.q, mode: "insensitive" } },
-      { description: { contains: filters.q, mode: "insensitive" } },
-    ];
+  if (filters.q) {
+    const contains = searchContains(string(filters.q, "q", { required: true, max: 150 }));
+    where.OR = [{ name: contains }, { description: contains }];
+  }
   const [items, total] = await Promise.all([
     repo.findMany("libraryBook", {
       where,
@@ -236,7 +236,7 @@ async function listPublishedBooks(filters, pagination) {
           : publicBookSelect,
       skip: pagination.skip,
       take: pagination.limit,
-      orderBy: [{ [pagination.sort]: pagination.order }, { id: "asc" }],
+      orderBy: [{ [pagination.sort]: pagination.order }, { id: pagination.order }],
     }),
     repo.count("libraryBook", { where }),
   ]);

@@ -92,16 +92,25 @@ paths:
         tags: [Prayer catalog],
         summary: Молитвы опубликованной категории,
       }
+  /api/v1/prayers/options:
+    get:
+      <<: *public
+      tags: [Prayer catalog]
+      summary: Названия и идентификаторы опубликованных молитв для фильтров
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
   /api/v1/prayers/search:
     parameters:
       - { name: q, in: query, schema: { type: string, minLength: 2, maxLength: 200 }, description: Требуется без tagId }
       - &tagFilter { name: tagId, in: query, schema: { type: integer, minimum: 1 } }
     get:
-      {
-        <<: *public,
-        tags: [Prayer catalog],
-        summary: Поиск опубликованных молитв,
-      }
+      <<: *public
+      tags: [Prayer catalog]
+      summary: Поиск опубликованных молитв по названию и тексту
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
   /api/v1/prayers/cards:
     get:
       <<: *public
@@ -124,7 +133,15 @@ paths:
     parameters:
       - *tagFilter
       - { name: readers, in: query, schema: { type: string, enum: [30d] } }
-    get: { <<: *public, tags: [Library], summary: Опубликованные книги }
+    get:
+      <<: *public
+      tags: [Library]
+      summary: Поиск опубликованных книг по названию и описанию
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 150 } }
+        - { name: category, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
   /api/v1/library/categories:
     get: { <<: *public, tags: [Library], summary: Категории библиотеки }
   /api/v1/library/books/{id}:
