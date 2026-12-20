@@ -11,6 +11,7 @@ const {
 } = require("../../middleware/authenticate");
 const prayers = require("../../services/prayer-catalog-service");
 const personalPrayers = require("../../services/personal-prayer-service");
+const tags = require("../../services/catalog-tags");
 const library = require("../../services/library-service");
 const cms = require("../../services/cms-service");
 const landingCms = require("../../services/landing-cms-service");
@@ -113,7 +114,7 @@ router.get(
   publicCache(30),
   asyncHandler(async (req, res) => {
     const pagination = parseQuery(req.query, {
-      filters: ["q"],
+      filters: ["q", "tagId"],
       sorts: ["sortOrder", "name"],
       defaultSort: "sortOrder",
       defaultOrder: "asc",
@@ -121,7 +122,7 @@ router.get(
     sendList(
       req,
       res,
-      await prayers.searchPublishedPrayers(req.query.q, pagination),
+      await prayers.searchPublishedPrayers(req.query.q, pagination, req.query.tagId),
       pagination,
     );
   }),
@@ -187,6 +188,14 @@ if (settings.features.personalPrayers) {
 }
 
 router.get(
+  "/library/tags",
+  publicCache(60),
+  asyncHandler(async (req, res) => {
+    assertQuery(req.query);
+    res.json(success(req, await tags.listTags()));
+  }),
+);
+router.get(
   "/library/categories",
   publicCache(60),
   asyncHandler(async (req, res) =>
@@ -198,7 +207,7 @@ router.get(
   publicCache(60),
   asyncHandler(async (req, res) => {
     const pagination = parseQuery(req.query, {
-      filters: ["q", "category"],
+      filters: ["q", "category", "tagId"],
       sorts: ["publishedAt", "name", "createdAt"],
       defaultSort: "publishedAt",
     });

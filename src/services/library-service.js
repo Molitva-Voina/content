@@ -1,6 +1,7 @@
 const { requireLandingPermission } = require("./landing-access");
 const crypto = require("node:crypto");
 const path = require("node:path");
+const { tagFilter, validateTagIds } = require("./catalog-tags");
 const repo = require("../repositories/content-repository");
 const storage = require("../integrations/object-storage-client");
 const scanner = require("../integrations/malware-scanner-client");
@@ -70,6 +71,7 @@ const clean = (data) =>
     Object.entries(data).filter(([, value]) => value !== undefined),
   );
 const publicBookSelect = {
+  tagIds: true,
   id: true,
   name: true,
   description: true,
@@ -89,6 +91,7 @@ const publicBookSelect = {
 };
 const bookInput = (input, patch = false) => {
   only(input, [
+    "tagIds",
     "name",
     "description",
     "categoryId",
@@ -97,6 +100,7 @@ const bookInput = (input, patch = false) => {
     ...(patch ? ["expectedUpdatedAt"] : []),
   ]);
   return clean({
+    tagIds: input.tagIds,
     name: string(input.name, "name", { required: !patch, max: 250 }),
     description: string(input.description, "description", {
       max: 50000,
@@ -184,7 +188,7 @@ async function deleteCategory(categoryId) {
 }
 
 async function listPublishedBooks(filters, pagination) {
-  const where = { status: "PUBLISHED" };
+  const where = { status: "PUBLISHED", ...tagFilter(filters.tagId) };
   if (filters.category) where.category = { slug: filters.category, isActive: true };
   if (filters.q)
     where.OR = [
@@ -197,7 +201,7 @@ async function listPublishedBooks(filters, pagination) {
       select: publicBookSelect,
       skip: pagination.skip,
       take: pagination.limit,
-      orderBy: { [pagination.sort]: pagination.order },
+      orderBy: [{ [pagination.sort]: pagination.order }, { id: "asc" }],
     }),
     repo.count("libraryBook", { where }),
   ]);
@@ -252,6 +256,7 @@ async function getAdminBook(bookId) {
 
 async function createBook(input, actor) {
   const data = bookInput(input);
+  await validateTagIds(data.tagIds);
   await Promise.all([
     validateAssetForBook(data.coverAssetId, "BOOK_COVER"),
     validateAssetForBook(data.documentAssetId, "BOOK_DOCUMENT"),
@@ -268,6 +273,7 @@ async function createBook(input, actor) {
 
 async function updateBook(bookId, input, actor) {
   const data = bookInput(input, true);
+  await validateTagIds(data.tagIds);
   await Promise.all([
     validateAssetForBook(data.coverAssetId, "BOOK_COVER"),
     validateAssetForBook(data.documentAssetId, "BOOK_DOCUMENT"),

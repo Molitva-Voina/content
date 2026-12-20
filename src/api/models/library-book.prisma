@@ -1,5 +1,6 @@
 model LibraryBook {
   id                BigInt        @id @default(autoincrement()) @db.BigInt
+  tagIds            Int[]         @default([]) @map("tag_ids")
   name              String        @db.VarChar(250)
   description       String?       @db.Text
   categoryId        BigInt?       @map("category_id") @db.BigInt
@@ -21,6 +22,7 @@ model LibraryBook {
 
   @@index([status, updatedAt(sort: Desc)], map: "idx_content_library_books_admin")
   @@index([categoryId, status, publishedAt(sort: Desc)], map: "idx_content_library_books_category")
+  @@index([tagIds], type: Gin, map: "idx_content_library_books_tags")
   @@map("library_books")
   @@schema("content")
 }

@@ -265,3 +265,96 @@ test(
     }
   },
 );
+
+test(
+  "one catalog tag finds published books and prayers and can be removed",
+  { skip: !enabled },
+  async () => {
+    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+    const { prisma } = require("../src/config/prisma");
+    const tags = require("../src/services/catalog-tags");
+    const books = require("../src/services/library-service");
+    const prayers = require("../src/services/prayer-catalog-service");
+    const marker = "tags-" + Date.now();
+    const published = {
+      status: "PUBLISHED",
+      publishedAt: new Date(),
+      publishedByUserId: 1n,
+    };
+    const actor = { userId: 1n, permissions: new Set(["content.publish"]) };
+    const pagination = { skip: 0, limit: 12, sort: "name", order: "asc" };
+    const tag = await tags.createTag({ name: marker }, actor);
+    const tagId = String(tag.id);
+    try {
+      await assert.rejects(
+        tags.createTag({ name: marker.toUpperCase() }, actor),
+        { code: "TAG_EXISTS" },
+      );
+      const category = await prisma.prayerCategory.create({
+        data: { slug: marker, name: marker, createdByUserId: 1n, ...published },
+      });
+      const book = await books.createBook(
+        { name: marker, tagIds: [tag.id] },
+        actor,
+      );
+      const prayer = await prayers.createPrayer(
+        {
+          name: marker,
+          body: marker,
+          categoryId: String(category.id),
+          tagIds: [tag.id],
+        },
+        actor,
+      );
+      const search = async () =>
+        Promise.all([
+          books.listPublishedBooks({ tagId }, pagination),
+          prayers.searchPublishedPrayers(undefined, pagination, tagId),
+        ]);
+      assert.deepEqual(
+        (await search()).map((x) => x.total),
+        [0, 0],
+      );
+      const b = await prisma.libraryBook.update({
+        where: { id: book.id },
+        data: published,
+      });
+      const p = await prisma.prayerText.update({
+        where: { id: prayer.id },
+        data: published,
+      });
+      assert.deepEqual(
+        (await search()).map((x) => x.items[0].tagIds),
+        [[tag.id], [tag.id]],
+      );
+      await assert.rejects(
+        books.updateBook(
+          b.id,
+          { tagIds: [], expectedUpdatedAt: b.updatedAt },
+          { userId: 1n, permissions: new Set() },
+        ),
+        { code: "PUBLISHED_EDIT_FORBIDDEN" },
+      );
+      await books.updateBook(
+        b.id,
+        { tagIds: [], expectedUpdatedAt: b.updatedAt },
+        actor,
+      );
+      await prayers.updatePrayer(
+        p.id,
+        { tagIds: [], expectedUpdatedAt: p.updatedAt },
+        actor,
+      );
+      assert.deepEqual(
+        (await search()).map((x) => x.total),
+        [0, 0],
+      );
+    } finally {
+      await prisma.prayerText.deleteMany({ where: { name: marker } });
+      await prisma.libraryBook.deleteMany({ where: { name: marker } });
+      await prisma.prayerCategory.deleteMany({ where: { slug: marker } });
+      await prisma.catalogTag.delete({ where: { id: tag.id } });
+      await prisma.$disconnect();
+    }
+  },
+);

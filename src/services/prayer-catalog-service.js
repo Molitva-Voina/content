@@ -1,3 +1,4 @@
+const { tagFilter, validateTagIds } = require("./catalog-tags");
 const repo = require("../repositories/content-repository");
 const { errors } = require("../errors/app-error");
 const {
@@ -21,6 +22,7 @@ const publicCategoryFields = {
   updatedAt: true,
 };
 const publicPrayerFields = {
+  tagIds: true,
   id: true,
   name: true,
   body: true,
@@ -65,6 +67,7 @@ const categoryInput = (input, patch = false) => {
 };
 const prayerInput = (input, patch = false) => {
   only(input, [
+    "tagIds",
     "categoryId",
     "name",
     "body",
@@ -73,6 +76,7 @@ const prayerInput = (input, patch = false) => {
     ...(patch ? ["expectedUpdatedAt"] : []),
   ]);
   return {
+    tagIds: input.tagIds,
     categoryId:
       input.categoryId === undefined
         ? undefined
@@ -238,16 +242,18 @@ async function getPublishedPrayer(prayerId) {
   return result;
 }
 
-async function searchPublishedPrayers(q, pagination) {
-  const query = string(q, "q", { required: true, min: 2, max: 200 });
+async function searchPublishedPrayers(q, pagination, tagId) {
+  const query = string(q, "q", { required: tagId === undefined, min: 2, max: 200 });
   const where = {
     status: "PUBLISHED",
     category: productionCategoryWhere,
-    OR: [
+    ...tagFilter(tagId),
+  };
+  if (query)
+    where.OR = [
       { name: { contains: query, mode: "insensitive" } },
       { body: { contains: query, mode: "insensitive" } },
-    ],
-  };
+    ];
   const [items, total] = await Promise.all([
     repo.findMany("prayerText", {
       where,
@@ -257,7 +263,7 @@ async function searchPublishedPrayers(q, pagination) {
       },
       skip: pagination.skip,
       take: pagination.limit,
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }, { id: "asc" }],
     }),
     repo.count("prayerText", { where }),
   ]);
@@ -500,6 +506,7 @@ async function getAdminPrayer(prayerId) {
 
 async function createPrayer(input, actor) {
   const data = clean(prayerInput(input));
+  await validateTagIds(data.tagIds);
   const category = await repo.findUnique("prayerCategory", {
     where: { id: data.categoryId },
   });
@@ -955,6 +962,7 @@ async function getPrayerImportRun(runId) {
 
 async function updatePrayer(prayerId, input, actor) {
   const data = clean(prayerInput(input, true));
+  await validateTagIds(data.tagIds);
   if (data.categoryId) {
     const category = await repo.findUnique("prayerCategory", {
       where: { id: data.categoryId },

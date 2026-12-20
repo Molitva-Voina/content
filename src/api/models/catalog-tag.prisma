@@ -1,0 +1,11 @@
+/// Общий справочник тем для каталога и сообществ. Идентификаторы постоянны.
+model CatalogTag {
+  id              Int      @id @default(autoincrement())
+  name            String   @db.VarChar(60)
+  normalizedName  String   @unique(map: "uq_content_catalog_tag_name") @map("normalized_name") @db.VarChar(120)
+  createdByUserId BigInt?  @map("created_by_user_id") @db.BigInt
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("catalog_tags")
+  @@schema("content")
+}

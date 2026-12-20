@@ -11,6 +11,7 @@ const rateLimit = require("../../middleware/rate-limit");
 const prayers = require("../../services/prayer-catalog-service");
 const prayerFiles = require("../../services/prayer-file-import-service");
 const workflow = require("../../services/workflow-service");
+const tags = require("../../services/catalog-tags");
 const library = require("../../services/library-service");
 const cms = require("../../services/cms-service");
 const repo = require("../../repositories/content-repository");
@@ -332,6 +333,15 @@ router.delete(
   asyncHandler(async (req, res) => {
     await prayers.deletePrayer(id(req.params.id), req.actor);
     res.status(204).end();
+  }),
+);
+
+// Shared catalog for prayers, books and communities
+router.post(
+  "/library/tags",
+  authorize("content.catalog.manage"),
+  asyncHandler(async (req, res) => {
+    res.status(201).json(success(req, await tags.createTag(req.body, req.actor)));
   }),
 );
 

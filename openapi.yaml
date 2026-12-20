@@ -93,6 +93,9 @@ paths:
         summary: Молитвы опубликованной категории,
       }
   /api/v1/prayers/search:
+    parameters:
+      - { name: q, in: query, schema: { type: string, minLength: 2, maxLength: 200 }, description: Требуется без tagId }
+      - &tagFilter { name: tagId, in: query, schema: { type: integer, minimum: 1 } }
     get:
       {
         <<: *public,
@@ -103,7 +106,14 @@ paths:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
       { <<: *public, tags: [Prayer catalog], summary: Опубликованная молитва }
+  /api/v1/library/tags:
+    get:
+      <<: *public
+      tags: [Library]
+      summary: Общие теги сообществ, молитв и книг
+      description: Для назначения передайте в tagIds до пяти различных числовых id при создании или изменении объекта. Пустой массив снимает теги.
   /api/v1/library/books:
+    parameters: [*tagFilter]
     get: { <<: *public, tags: [Library], summary: Опубликованные книги }
   /api/v1/library/categories:
     get: { <<: *public, tags: [Library], summary: Категории библиотеки }
@@ -373,6 +383,29 @@ paths:
         summary: Workflow молитвы,
         requestBody: *writeBody,
       }
+  /api/v1/admin/library/tags:
+    post:
+      <<: *admin
+      tags: [Admin]
+      summary: Добавить тег в общий справочник
+      description: Требуется content.catalog.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 60 }
+      responses:
+        "201": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
   /api/v1/admin/library/books:
     get: { <<: *admin, tags: [Admin], summary: Административный список книг }
     post:
