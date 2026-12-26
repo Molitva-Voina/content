@@ -94,6 +94,9 @@ const CONTENT_SCHEMA = Object.freeze({
     fields: {
       title: { type: "string", min: 1, max: 400 },
       subtitle: { type: "string", min: 0, max: 1000 },
+      quotes: { type: "array", min: 1, max: 500, item: "quote" },
+      sharedIcon: { type: "boolean" },
+      iconAssetId: { type: "asset", nullable: true },
       backgroundAssetId: { type: "asset", nullable: true },
       actions: { type: "array", max: 10, item: "link" },
     },
@@ -234,6 +237,17 @@ function validateContentArrayItem(item, kind, field, errors, assetIds) {
     return;
   }
   const schemas = {
+    quote: {
+      required: ["id", "text", "author", "reference"],
+      fields: {
+        id: { type: "id" },
+        text: { type: "string", min: 1, max: 10000 },
+        author: { type: "string", min: 0, max: 1000 },
+        reference: { type: "string", min: 0, max: 200 },
+        href: { type: "sourceUrl", nullable: true },
+        iconAssetId: { type: "asset", nullable: true },
+      },
+    },
     link: {
       required: ["id", "label", "href"],
       fields: {
@@ -293,7 +307,15 @@ function validateStrictObject(value, schema, field, errors, assetIds) {
     else if (rule.type === "id") validateId(nested, nestedField, errors);
     else if (rule.type === "asset")
       validateAssetId(nested, nestedField, errors, assetIds, rule.nullable);
-    else if (rule.type === "link") {
+    else if (rule.type === "sourceUrl") {
+      if (
+        typeof nested !== "string" ||
+        nested.length > 2048 ||
+        !/^https:\/\/[^\s]+$/i.test(nested) ||
+        !URL.canParse(nested)
+      )
+        issue(errors, nestedField, "Укажите HTTPS-ссылку на источник");
+    } else if (rule.type === "link") {
       if (typeof nested !== "string" || !HTTP_PATH_PATTERN.test(nested))
         issue(
           errors,
@@ -303,6 +325,8 @@ function validateStrictObject(value, schema, field, errors, assetIds) {
     } else if (rule.type === "array") {
       if (!Array.isArray(nested))
         issue(errors, nestedField, "Значение должно быть массивом");
+      else if (nested.length < (rule.min ?? 0))
+        issue(errors, nestedField, "Добавьте хотя бы один элемент");
       else if (nested.length > rule.max)
         issue(
           errors,

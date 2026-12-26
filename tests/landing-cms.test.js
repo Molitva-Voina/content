@@ -613,3 +613,68 @@ test("legacy body writes stop after a page enters revision mode", async () => {
     repository.findUnique = original;
   }
 });
+
+test("hero quotes preserve old pages and allow ordered slides with shared or individual icons", () => {
+  const page = validDocument();
+  assert.equal(validateLandingDocument(page).valid, true);
+  const hero = page.content.hero;
+  const quote = {
+    id: "verse-14",
+    text: "Длинная цитата.\n".repeat(220),
+    author: "Апостол Павел",
+    reference: "Еф. 6:14",
+    href: "https://bible.by/syn/56/6/#14",
+    iconAssetId: "882",
+  };
+  hero.sharedIcon = true;
+  hero.iconAssetId = "881";
+  hero.quotes = [quote];
+  const result = validateLandingDocument(page);
+  assert.deepEqual(result.errors, []);
+  assert.ok(result.assetIds.includes("881") && result.assetIds.includes("882"));
+  hero.sharedIcon = false;
+  hero.quotes = Array.from({ length: 7 }, (_, i) => ({
+    ...quote,
+    id: "slide-" + i,
+    href: null,
+    iconAssetId: null,
+  }));
+  assert.deepEqual(validateLandingDocument(page).errors, []);
+  const previous = checksum(page);
+  hero.quotes.reverse();
+  assert.notEqual(checksum(page), previous);
+  assert.deepEqual(
+    ensureLegacyLandingContent(page).content.hero.quotes,
+    hero.quotes,
+  );
+});
+
+test("hero rejects ambiguous or unsafe quote data", () => {
+  const page = validDocument();
+  const quote = {
+    id: "verse-14",
+    text: "Текст",
+    author: "Апостол Павел",
+    reference: "Еф. 6:14",
+  };
+  for (const quotes of [
+    [],
+    [quote, quote],
+    ...[
+      { text: "  " },
+      { text: "я".repeat(10001) },
+      { reference: 14 },
+      { href: "javascript:alert(1)" },
+      { href: "https://" },
+      { iconAssetId: "0" },
+      { iconAssetId: "data:image/png;base64,xxx" },
+      { html: "<b>raw</b>" },
+    ].map((patch) => [{ ...quote, ...patch }]),
+  ]) {
+    page.content.hero.quotes = quotes;
+    assert.equal(validateLandingDocument(page).valid, false);
+  }
+  page.content.hero.quotes = [quote];
+  page.content.hero.sharedIcon = "yes";
+  assert.equal(validateLandingDocument(page).valid, false);
+});
