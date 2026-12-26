@@ -25,15 +25,25 @@ test("catalog tags normalize Russian spelling and reject unsupported names", asy
   await assert.rejects(createTag({ name: "Тег", createdByUserId: 1 }, actor));
 });
 
-test("prayers and books accept at most five different known identifiers", async (t) => {
+test("prayers and books require one to five different known identifiers", async (t) => {
   t.mock.method(repo, "count", async (model, { where }) => {
     assert.equal(model, "catalogTag");
     return where.id.in.filter((id) => id <= 5).length;
   });
-  await validateTagIds(undefined);
-  await validateTagIds([]);
+  await assert.rejects(validateTagIds(undefined), { code: "TAG_IDS_INVALID" });
+  await assert.rejects(validateTagIds([]), { code: "TAG_IDS_INVALID" });
+  await validateTagIds([1]);
   await validateTagIds([1, 2, 3, 4, 5]);
-  for (const tagIds of [null, 1, [1, 1], ["1"], [6], [0], [1, 2, 3, 4, 5, 6]]) {
+  for (const tagIds of [
+    [],
+    null,
+    1,
+    [1, 1],
+    ["1"],
+    [6],
+    [0],
+    [1, 2, 3, 4, 5, 6],
+  ]) {
     await assert.rejects(prayers.updatePrayer(1n, { tagIds }, {}), {
       statusCode: 422,
     });

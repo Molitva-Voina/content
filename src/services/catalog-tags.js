@@ -41,24 +41,32 @@ function tagFilter(tagId) {
   return { tagIds: { has: Number(tagId) } };
 }
 
-async function validateTagIds(ids) {
-  if (ids === undefined) return;
+function checkTagIds(ids) {
   if (
     !Array.isArray(ids) ||
+    ids.length < 1 ||
     ids.length > 5 ||
     !ids.every(validId) ||
     new Set(ids).size !== ids.length
   )
     throw errors.unprocessable(
       "TAG_IDS_INVALID",
-      "Выберите до пяти разных тегов",
+      "Выберите от одного до пяти разных тегов",
     );
+}
+
+// PATCH may omit tagIds only if the locked row already satisfies the limit.
+function requireStoredTags(current) {
+  checkTagIds(current.tagIds);
+}
+
+async function validateTagIds(ids) {
+  checkTagIds(ids);
   if (
-    ids.length &&
     (await repo.count("catalogTag", { where: { id: { in: ids } } })) !==
       ids.length
   )
     throw errors.unprocessable("TAG_NOT_FOUND", "Выберите теги из справочника");
 }
 
-module.exports = { listTags, createTag, tagFilter, validateTagIds };
+module.exports = { listTags, createTag, tagFilter, validateTagIds, requireStoredTags };

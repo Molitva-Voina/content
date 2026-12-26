@@ -330,24 +330,49 @@ test(
       await assert.rejects(
         books.updateBook(
           b.id,
-          { tagIds: [], expectedUpdatedAt: b.updatedAt },
+          { tagIds: [tag.id], expectedUpdatedAt: b.updatedAt },
           { userId: 1n, permissions: new Set() },
         ),
         { code: "PUBLISHED_EDIT_FORBIDDEN" },
       );
-      await books.updateBook(
-        b.id,
-        { tagIds: [], expectedUpdatedAt: b.updatedAt },
-        actor,
-      );
-      await prayers.updatePrayer(
-        p.id,
-        { tagIds: [], expectedUpdatedAt: p.updatedAt },
-        actor,
-      );
+      for (const [row, update, table] of [
+        [b, books.updateBook, prisma.libraryBook],
+        [p, prayers.updatePrayer, prisma.prayerText],
+      ]) {
+        await assert.rejects(
+          update(
+            row.id,
+            { tagIds: [], expectedUpdatedAt: row.updatedAt },
+            actor,
+          ),
+          { code: "TAG_IDS_INVALID" },
+        );
+        await update(
+          row.id,
+          { name: marker, expectedUpdatedAt: row.updatedAt },
+          actor,
+        );
+        const old = await table.update({
+          where: { id: row.id },
+          data: { tagIds: [] },
+        });
+        await assert.rejects(
+          update(
+            row.id,
+            { name: marker, expectedUpdatedAt: old.updatedAt },
+            actor,
+          ),
+          { code: "TAG_IDS_INVALID" },
+        );
+        await update(
+          row.id,
+          { tagIds: [tag.id], expectedUpdatedAt: old.updatedAt },
+          actor,
+        );
+      }
       assert.deepEqual(
         (await search()).map((x) => x.total),
-        [0, 0],
+        [1, 1],
       );
     } finally {
       await prisma.prayerText.deleteMany({ where: { name: marker } });

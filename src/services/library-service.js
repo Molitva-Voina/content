@@ -1,7 +1,11 @@
 const { requireLandingPermission } = require("./landing-access");
 const crypto = require("node:crypto");
 const path = require("node:path");
-const { tagFilter, validateTagIds } = require("./catalog-tags");
+const {
+  tagFilter,
+  validateTagIds,
+  requireStoredTags,
+} = require("./catalog-tags");
 const repo = require("../repositories/content-repository");
 const storage = require("../integrations/object-storage-client");
 const scanner = require("../integrations/malware-scanner-client");
@@ -316,7 +320,7 @@ async function createBook(input, actor) {
 
 async function updateBook(bookId, input, actor) {
   const data = bookInput(input, true);
-  await validateTagIds(data.tagIds);
+  if (data.tagIds !== undefined) await validateTagIds(data.tagIds);
   await Promise.all([
     validateAssetForBook(data.coverAssetId, "BOOK_COVER"),
     validateAssetForBook(data.documentAssetId, "BOOK_DOCUMENT"),
@@ -327,7 +331,11 @@ async function updateBook(bookId, input, actor) {
     bookId,
     input.expectedUpdatedAt,
     { ...data, updatedByUserId: actor.userId },
-    { entityType: "LIBRARY_BOOK", actor },
+    {
+      entityType: "LIBRARY_BOOK",
+      actor,
+      assertCurrent: data.tagIds === undefined ? requireStoredTags : undefined,
+    },
   );
 }
 

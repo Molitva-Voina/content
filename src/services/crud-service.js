@@ -58,6 +58,7 @@ async function versionedUpdate(
         "Изменять опубликованный материал может только publisher",
       );
     }
+    if (options.assertCurrent) await options.assertCurrent(current);
     const updatedAt = new Date(
       Math.max(Date.now(), current.updatedAt.getTime() + 1),
     );

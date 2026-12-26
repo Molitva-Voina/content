@@ -92,7 +92,7 @@ const CONTENT_SCHEMA = Object.freeze({
   hero: {
     required: ["title", "subtitle", "backgroundAssetId", "actions"],
     fields: {
-      title: { type: "string", min: 1, max: 200 },
+      title: { type: "string", min: 1, max: 400 },
       subtitle: { type: "string", min: 0, max: 1000 },
       backgroundAssetId: { type: "asset", nullable: true },
       actions: { type: "array", max: 10, item: "link" },
@@ -592,8 +592,10 @@ const defaultLegacyContent = () => ({
   },
   hero: {
     title:
-      "«Итак, станьте… облёкшись в броню праведности… а паче всего возьмите щит веры… " +
-      "и шлем спасения возьмите, и меч духовный, который есть Слово Божие»",
+      "Итак, станьте, препоясав чресла ваши истиною и облёкшись в броню праведности, " +
+      "и обув ноги в готовность благовествовать мир; " +
+      "а паче всего возьмите щит веры, которым возможете угасить все раскалённые стрелы лукавого; " +
+      "и шлем спасения возьмите, и меч духовный, который есть Слово Божие.",
     subtitle: "Апостол Павел",
     backgroundAssetId: null,
     actions: [

@@ -7,6 +7,7 @@ const actor = { userId: 11n, permissions: new Set(["content.catalog.manage"]) };
 
 function mockImportRepository() {
   const originals = {
+    count: repo.count,
     findUnique: repo.findUnique,
     findMany: repo.findMany,
     transaction: repo.transaction,
@@ -20,6 +21,7 @@ function mockImportRepository() {
     transactionCalls: 0,
   };
 
+  repo.count = async (model) => (model === "catalogTag" ? 1 : 0);
   repo.findUnique = async (model, args) => {
     if (model === "prayerCategory")
       return { id: 7n, parentId: null, name: "Утренние" };
@@ -79,6 +81,7 @@ function mockImportRepository() {
 const payload = {
   categoryId: "7",
   sourceKey: "legacy:prayer-book",
+  tagIds: [1],
   sourceFilename: "молитвослов.docx",
   items: [
     {
@@ -102,8 +105,13 @@ const payload = {
 test("prayer import is transactional, observable and idempotent", async () => {
   const mock = mockImportRepository();
   try {
+    await assert.rejects(
+      prayers.importPrayers({ ...payload, tagIds: [] }, actor, "empty"),
+      { code: "TAG_IDS_INVALID" },
+    );
     const first = await prayers.importPrayers(payload, actor, "run-1");
     assert.equal(first.created, 2);
+    assert.deepEqual(mock.state.prayers[0].tagIds, [1]);
     assert.equal(first.updated, 0);
     assert.equal(first.rejected, 0);
     assert.equal(first.report.length, 2);
@@ -127,6 +135,24 @@ test("prayer import is transactional, observable and idempotent", async () => {
     assert.equal(repeatedSource.skipped, 2);
     assert.equal(mock.state.prayers.length, 2);
     assert.equal(mock.state.transactionCalls, 2);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("reimport fills missing tags and preserves the tags already assigned by an editor", async () => {
+  const mock = mockImportRepository();
+  try {
+    await prayers.importPrayers(payload, actor, "initial");
+    mock.state.prayers[0].tagIds = [2, 3];
+    mock.state.prayers[1].tagIds = [];
+    const result = await prayers.importPrayers(
+      { ...payload, mode: "upsert" },
+      actor,
+      "refresh",
+    );
+    assert.equal(result.updated, 2);
+    assert.deepEqual(mock.state.prayers.map((p) => p.tagIds), [[2, 3], [1]]);
   } finally {
     mock.restore();
   }

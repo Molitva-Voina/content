@@ -1,4 +1,8 @@
-const { tagFilter, validateTagIds } = require("./catalog-tags");
+const {
+  tagFilter,
+  validateTagIds,
+  requireStoredTags,
+} = require("./catalog-tags");
 const repo = require("../repositories/content-repository");
 const { errors } = require("../errors/app-error");
 const {
@@ -538,6 +542,7 @@ async function createPrayer(input, actor) {
 
 async function importPrayers(input, actor, idempotencyKey) {
   only(input, [
+    "tagIds",
     "categoryId",
     "items",
     "sourceFilename",
@@ -635,6 +640,7 @@ async function importPrayers(input, actor, idempotencyKey) {
       });
     }
   });
+  await validateTagIds(input.tagIds);
   const totalTextSize = normalized.reduce(
     (sum, item) =>
       sum +
@@ -666,6 +672,7 @@ async function importPrayers(input, actor, idempotencyKey) {
   }
   const requestHash = hash({
     categoryId: categoryId.toString(),
+    tagIds: input.tagIds,
     sourceKey,
     sourceChecksum: sourceChecksum ?? null,
     mode,
@@ -809,6 +816,8 @@ async function importPrayers(input, actor, idempotencyKey) {
               : { status: "DRAFT" };
           const common = {
             ...item.data,
+            // Preserve tags assigned by editors when refreshing the text.
+            ...(existing?.tagIds?.length ? {} : { tagIds: input.tagIds }),
             ...publication,
             importSourceKey: sourceKey,
             importSourceItemId: item.sourceItemId ?? null,
@@ -977,7 +986,7 @@ async function getPrayerImportRun(runId) {
 
 async function updatePrayer(prayerId, input, actor) {
   const data = clean(prayerInput(input, true));
-  await validateTagIds(data.tagIds);
+  if (data.tagIds !== undefined) await validateTagIds(data.tagIds);
   if (data.categoryId) {
     const category = await repo.findUnique("prayerCategory", {
       where: { id: data.categoryId },
@@ -993,7 +1002,12 @@ async function updatePrayer(prayerId, input, actor) {
     prayerId,
     input.expectedUpdatedAt,
     { ...data, updatedByUserId: actor.userId },
-    { entityType: "PRAYER_TEXT", actor, include: { category: true } },
+    {
+      entityType: "PRAYER_TEXT",
+      actor,
+      include: { category: true },
+      assertCurrent: data.tagIds === undefined ? requireStoredTags : undefined,
+    },
   );
 }
 
