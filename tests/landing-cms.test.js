@@ -72,12 +72,14 @@ test("landing schema validates allowlisted components and collects asset IDs", (
   assert.deepEqual(result.assetIds, ["125"]);
 });
 
-test("landing defaults reproduce the PHP public copy and actions", () => {
+test("landing defaults include the current brand and the epistle alongside public actions", () => {
   const content = defaultLegacyContent();
-  assert.equal(
+  assert.equal(content.header.brand, "Молитва воина Христова");
+  assert.match(
     content.hero.title,
-    "Место общей молитвы, единства и духовной поддержки",
+    /броню праведности.*щит веры.*шлем спасения.*меч духовный/,
   );
+  assert.equal(content.hero.subtitle, "Апостол Павел");
   assert.equal(content.about.title, "Когда молитва объединяет");
   assert.equal(content.about.eyebrow, "О проекте");
   assert.match(
@@ -98,7 +100,7 @@ test("landing defaults reproduce the PHP public copy and actions", () => {
   );
   assert.equal(content.contacts.title, "Свяжитесь с нами");
   assert.equal(content.contacts.items[1].value, "info@molitvavoina.ru");
-  assert.equal(content.footer.brand, "МолитваВоина");
+  assert.equal(content.footer.brand, "Молитва воина Христова");
   assert.equal(
     content.footer.tagline,
     "Место общей молитвы, единства и духовной поддержки",

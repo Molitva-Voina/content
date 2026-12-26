@@ -411,7 +411,7 @@ async function ensureLandingPage(domain, actor) {
         pageTypeId: String(type.id),
         slug: landingSlug,
         name: "Главный лендинг",
-        title: "Молитва Воина — соборная молитва онлайн",
+        title: "Молитва воина Христова — соборная молитва онлайн",
         description: "Управляемый контент главной страницы",
         body: JSON.stringify({ schemaVersion: 1, entries: {}, rolePoints: [] }),
       },

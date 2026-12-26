@@ -580,7 +580,7 @@ function validateSeo(seo, domainName) {
 
 const defaultLegacyContent = () => ({
   header: {
-    brand: "МолитваВоина",
+    brand: "Молитва воина Христова",
     logoAssetId: null,
     navigation: [
       { id: "about", label: "О проекте", href: "#about" },
@@ -591,10 +591,10 @@ const defaultLegacyContent = () => ({
     ],
   },
   hero: {
-    title: "Место общей молитвы, единства и духовной поддержки",
-    subtitle:
-      "Объединяйтесь в вере, поддерживайте друг друга и обращайтесь " +
-      "к Господу в едином духовном делании — находясь в разных уголках мира.",
+    title:
+      "«Итак, станьте… облёкшись в броню праведности… а паче всего возьмите щит веры… " +
+      "и шлем спасения возьмите, и меч духовный, который есть Слово Божие»",
+    subtitle: "Апостол Павел",
     backgroundAssetId: null,
     actions: [
       { id: "start", label: "Начать молитву", href: "#login" },
@@ -760,7 +760,7 @@ const defaultLegacyContent = () => ({
     ],
   },
   footer: {
-    brand: "МолитваВоина",
+    brand: "Молитва воина Христова",
     tagline: "Место общей молитвы, единства и духовной поддержки",
     copyright: "Все права защищены",
     navigation: [],
